@@ -166,3 +166,25 @@ lib/privacy     redaction                      lib/store     IndexedDB (dexie)
 messages/       bn.json, en.json              notebooks/    Kaggle training notebooks
 scripts/        data build, sample images      tests/        Vitest + Playwright
 ```
+
+
+---
+
+## Copyright & Licensing
+
+**© 2026 Md. Minhazur Rahman Mim. All Rights Reserved.**
+
+Nirapod is an original project developed for the International AI Builders Congress 2026.
+
+The original source code, application architecture, UI/UX design, project-specific implementations, documentation, and other original materials developed for Nirapod are protected by copyright.
+
+No permission is granted to copy, reproduce, redistribute, modify, or commercially use these original materials without prior written permission from the copyright owner.
+
+**Public Repository Notice:** This repository is publicly available for viewing, evaluation, and demonstration purposes only. Public availability does not grant permission to reuse or redistribute the original project materials.
+
+**Third-Party Materials:** Third-party libraries, datasets, fonts, models, and other external resources remain subject to their respective licenses and copyrights. Their original license terms take precedence. Please refer to the *Datasets, Models and Licences* section above for details.
+
+For permission, collaboration, or licensing inquiries, please contact the project owner.
+
+**Project:** Nirapod — নিরাপদ  
+**Tagline:** Your Health, Our Priority.
