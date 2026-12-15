@@ -223,3 +223,11 @@ describe('MCP servers (in-memory client)', () => {
     expect((res.contents[0] as { text: string }).text).toContain('NEEDS CLINICIAN REVIEW');
   });
 });
+
+describe('check_danger_signs: arm weakness wordings', () => {
+  it.each(['arm is weak', 'weak arm', 'হাত দুর্বল'])('"%s" matches the FAST arm sign', (sign) => {
+    const r = checkDangerSigns({ signs: [sign] });
+    expect(r.possible_emergency).toBe(true);
+    expect(r.matched_signs.map((s) => s.id)).toEqual(['strokeArm']);
+  });
+});

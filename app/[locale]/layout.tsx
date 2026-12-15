@@ -9,6 +9,7 @@ import '@fontsource/hind-siliguri/bengali-700.css';
 import '@fontsource/hind-siliguri/latin-400.css';
 import '@fontsource/hind-siliguri/latin-600.css';
 import '@fontsource/hind-siliguri/latin-700.css';
+import '../bangla-digits.css';
 import '../globals.css';
 import { routing } from '@/i18n/routing';
 import AppHeader from '@/components/AppHeader';

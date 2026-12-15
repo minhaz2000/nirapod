@@ -185,3 +185,31 @@ test('Gemini fails → the pack is read on the phone instead (and "Read on this 
   await expect(page.getByTestId('expiry-headline')).toHaveText('মেয়াদের তারিখ পড়া যাচ্ছে না — অনুগ্রহ করে প্যাকেটে দেখে নিন');
   expect(posts).toHaveLength(1);
 });
+
+test('consent shows even when the photo is picked before the AI-availability check has answered; nothing is sent first', async ({ page }) => {
+  const posts: unknown[] = [];
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  await page.route('**/api/pack/read', async (route) => {
+    if (route.request().method() === 'GET') {
+      await held; // the availability answer is slow
+      return route.fulfill({ json: { available: true, provider: 'gemini' } });
+    }
+    posts.push(route.request().postDataJSON());
+    return route.fulfill({ json: { status: 'ok', fields: { ...EMPTY, brand: 'No Pain', visible_text: 'No Pain' } } });
+  });
+  await page.goto('/en/medicine');
+  await upload(page, FRONT); // before /api/pack/read has answered
+  // Neither the AI nor the on-phone reading starts while the answer is pending.
+  await page.waitForTimeout(1500);
+  await expect(page.getByTestId('scan-pack')).toHaveAttribute('data-step', 'checking');
+  expect(posts).toHaveLength(0);
+  release();
+  await settle(page);
+  await expect(page.getByTestId('scan-pack')).toHaveAttribute('data-step', 'consent');
+  expect(posts).toHaveLength(0); // nothing is sent before the user agrees
+  await page.getByTestId('pack-consent-local').click();
+  await expect(page.getByTestId('scan-pack')).toHaveAttribute('data-step', /reading|looking|result|notSure|notFound|unreadable/);
+  await settle(page).catch(() => undefined);
+  expect(posts).toHaveLength(0); // "read on my phone" never uploads
+});

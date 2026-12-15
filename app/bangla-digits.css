@@ -1,0 +1,29 @@
+/*
+ * Bangla digits (০–৯) come from Noto Sans Bengali: Hind Siliguri draws ১ wrongly (it looks like a loop). The
+ * unicode-range limits this face to the ten digits, so all other text stays in Hind Siliguri, and the browser
+ * downloads it only on pages that show Bangla digits. Licence: SIL OFL 1.1 (@fontsource/noto-sans-bengali).
+ */
+@font-face {
+  font-family: 'Nirapod Bangla Digits';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../node_modules/@fontsource/noto-sans-bengali/files/noto-sans-bengali-bengali-400-normal.woff2') format('woff2');
+  unicode-range: U+09E6-09EF;
+}
+@font-face {
+  font-family: 'Nirapod Bangla Digits';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('../node_modules/@fontsource/noto-sans-bengali/files/noto-sans-bengali-bengali-600-normal.woff2') format('woff2');
+  unicode-range: U+09E6-09EF;
+}
+@font-face {
+  font-family: 'Nirapod Bangla Digits';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../node_modules/@fontsource/noto-sans-bengali/files/noto-sans-bengali-bengali-700-normal.woff2') format('woff2');
+  unicode-range: U+09E6-09EF;
+}

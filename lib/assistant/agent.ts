@@ -21,7 +21,7 @@ import { getMedicineDb } from '@/lib/medicine/db';
 import { nameKey } from '@/lib/medicine/normalise';
 import { redact } from '@/lib/privacy/redact';
 import { rangeText } from '@/lib/rules/report-ranges';
-import { generateContent, responseText } from '@/lib/server/gemini';
+import { generateWithFallback, responseText } from '@/lib/server/gemini';
 import { llmAvailable, llmJson, llmProvider, llmText, logLlmFailure } from '@/lib/server/llm';
 import { selectLlm } from '@/lib/server/llm-select';
 import { AUTHENTICITY_WORDS, checkMessage } from './safety';
@@ -84,8 +84,8 @@ async function webSummary(name: string, generic: string | null, locale: 'bn' | '
   const c = selectLlm();
   if (!c || c.provider !== 'gemini') return { error: 'web_not_available' };
   const lang = locale === 'bn' ? 'Bangla' : 'English';
-  const r = await generateContent(
-    { apiKey: c.apiKey, model: c.model },
+  const r = await generateWithFallback(
+    { apiKey: c.apiKey, model: c.model, fallbacks: c.fallbacks },
     {
       systemInstruction: {
         parts: [{ text: `TASK: WEB. Give general, well-established patient information from reliable health sources. No doses, no dosing schedules, no advice to start, stop or change any medicine, no diagnosis. Never call a medicine fake or genuine. 2-4 short sentences in ${lang}.` }],
@@ -95,6 +95,7 @@ async function webSummary(name: string, generic: string | null, locale: 'bn' | '
       generationConfig: { maxOutputTokens: 4096 },
     },
     45_000,
+    'assistant-web',
   );
   if (!r.ok) {
     logLlmFailure('assistant-web', 'gemini', r.kind, r.message);

@@ -24,7 +24,7 @@ beforeAll(() => {
   add(4, 'Seclo', 2, 'omeprazole', 'Capsule', '20mg', 5);
 });
 
-const ENV = ['ANTHROPIC_API_KEY', 'ANTHROPIC_MODEL', 'GEMINI_API_KEY', 'GEMINI_MODEL', 'LLM_PROVIDER'];
+const ENV = ['ANTHROPIC_API_KEY', 'ANTHROPIC_MODEL', 'GEMINI_API_KEY', 'GEMINI_MODEL', 'GEMINI_FALLBACK_MODELS', 'LLM_PROVIDER'];
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const textAnswer = (text: string, extra: Record<string, unknown> = {}) => json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text }] }, ...extra }] });
 
@@ -119,6 +119,25 @@ describe('Nirapod Assistant', () => {
     expect(r.cards.some((c) => c.type === 'medicine')).toBe(false);
   });
 
+  it('without AI: a medicine written in Bangla is found like the English name ("নাপা" = "Napa")', async () => {
+    for (const q of ['নাপা কী কাজে লাগে?', 'নাপা', 'নাপার দাম কত?', 'Napa কী কাজে লাগে?']) {
+      const r = await ask(q);
+      expect(r.source, q).toBe('template');
+      expect(r.cards[0], q).toMatchObject({ type: 'medicine', medicine: { brand: 'Napa', generic: 'Paracetamol' } });
+    }
+    const two = await ask('নাপা আর সেকলো একসাথে খাওয়া যায়?');
+    expect(two.cards.filter((c) => c.type === 'medicine').map((c) => ('medicine' in c ? c.medicine.brand : ''))).toEqual(['Napa']);
+    const alt = await ask('নাপার সস্তা বিকল্প আছে?');
+    expect(alt.cards.find((c) => c.type === 'alternatives')).toMatchObject({ status: 'ok' });
+  });
+
+  it('without AI: ordinary Bangla words are never taken for a medicine', async () => {
+    for (const q of ['আমি দুর্বল বোধ করছি', 'আজ দিন ভালো যাচ্ছে না', 'আমার নাম রহিম', 'চলতে কষ্ট হয়']) {
+      const r = await ask(q);
+      expect(r.cards.some((c) => c.type === 'medicine'), q).toBe(false);
+    }
+  });
+
   it('expiry from a typed date (labelled date only)', async () => {
     const r = await ask('My pack says EXP 08/2027, when does it expire?');
     expect(r.cards).toContainEqual({ type: 'expiry', status: 'ok', exp: '08/2027' });
@@ -161,6 +180,37 @@ describe('Nirapod Assistant', () => {
       const r = await ask('What is Napa?');
       expect(r).toMatchObject({ source: 'template', aiError: 'invalid_model' });
       expect(r.cards[0]).toMatchObject({ type: 'medicine', medicine: { brand: 'Napa' } });
+    });
+
+    it('GEMINI_FALLBACK_MODELS: the main model is overloaded (503) → the next model answers', async () => {
+      process.env.GEMINI_FALLBACK_MODELS = 'fb-1, fb-2';
+      const ok = fakeGemini();
+      const seen: string[] = [];
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (url: string, init: RequestInit) => {
+          const model = url.match(/models\/([^:]+):/)![1]!;
+          seen.push(model);
+          return model === 'm' ? json({ error: { code: 503, status: 'UNAVAILABLE', message: 'overloaded' } }, 503) : ok(url, init);
+        }),
+      );
+      const r = await ask('What is Napa used for?');
+      expect(r.source).toBe('ai');
+      expect(seen.filter((m) => m !== 'm').every((m) => m === 'fb-1')).toBe(true);
+      expect(seen).toContain('fb-1');
+    });
+
+    it('every model rate-limited (429) → the database template answer', async () => {
+      process.env.GEMINI_FALLBACK_MODELS = 'fb-1';
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const f = vi.fn(async () => json({ error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'quota' } }, 429));
+      vi.stubGlobal('fetch', f);
+      const r = await ask('What is Napa?');
+      expect(r).toMatchObject({ source: 'template', aiError: 'quota' });
+      expect(r.answer).toContain('Napa (Paracetamol, 500mg, Tablet) is in our medicine list.');
+      const models = f.mock.calls.map((c) => (c as unknown as [string])[0].match(/models\/([^:]+):/)![1]);
+      expect(new Set(models)).toEqual(new Set(['m', 'fb-1']));
     });
 
     it('a pack identified from a photo is the context for "When does it expire?"', async () => {

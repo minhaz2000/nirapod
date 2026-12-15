@@ -60,6 +60,7 @@ Bangla script), a printed prescription can be read on the phone and matched to t
 | `ANTHROPIC_MODEL` | same | Anthropic model id (no model name is hard-coded) |
 | `GEMINI_API_KEY` | same | Google Gemini API key (Google AI Studio) |
 | `GEMINI_MODEL` | same | Gemini model id, e.g. a current Flash model from AI Studio (no model name is hard-coded) |
+| `GEMINI_FALLBACK_MODELS` | same + assistant | Optional, comma-separated Gemini model ids. When the main model answers 503 (overloaded) or 429 (rate limit), the next one is tried in order (at most 3); if all fail, the template answer is used |
 
 **Which provider is used** (`lib/server/llm-select.ts`): a provider counts only when both its key and its model
 are set. `LLM_PROVIDER` picks one of the configured providers; if it names one that is not configured, or is not

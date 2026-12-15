@@ -8,7 +8,7 @@
 import 'server-only';
 import Anthropic from '@anthropic-ai/sdk';
 import { jsonSchemaOutputFormat } from '@anthropic-ai/sdk/helpers/json-schema';
-import { generateContent, responseText, type GeminiPart, type LlmErrorKind } from './gemini';
+import { generateWithFallback, responseText, type GeminiPart, type LlmErrorKind } from './gemini';
 import { selectLlm, type LlmChoice, type LlmProvider } from './llm-select';
 
 export type { LlmProvider };
@@ -61,8 +61,8 @@ async function gemini(
   const parts: GeminiPart[] = [];
   if (body.image) parts.push({ inlineData: { mimeType: body.image.mediaType, data: body.image.base64 } });
   parts.push({ text: body.text });
-  const r = await generateContent(
-    { apiKey: c.apiKey, model: c.model },
+  const r = await generateWithFallback(
+    { apiKey: c.apiKey, model: c.model, fallbacks: c.fallbacks },
     {
       systemInstruction: { parts: [{ text: body.system }] },
       contents: [{ role: 'user', parts }],
@@ -72,6 +72,7 @@ async function gemini(
       },
     },
     TIMEOUT_MS,
+    op,
   );
   if (!r.ok) {
     logLlmFailure(op, 'gemini', r.kind, `${r.status ? `HTTP ${r.status} ` : ''}${r.message}`);
