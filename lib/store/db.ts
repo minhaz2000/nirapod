@@ -148,6 +148,7 @@ export interface ChatMessage {
   source?: 'ai' | 'template' | 'safety' | 'local';
 }
 
+
 export class NirapodDB extends Dexie {
   profile!: EntityTable<Profile, 'id'>;
   meals!: EntityTable<Meal, 'id'>;
@@ -160,6 +161,7 @@ export class NirapodDB extends Dexie {
   checkups!: EntityTable<Checkup, 'id'>;
   reminders!: EntityTable<ReminderSettings, 'id'>;
   chat!: EntityTable<ChatMessage, 'id'>;
+  family!: EntityTable<import('@/lib/family/client').FamilyState, 'id'>;
 
   constructor(name = 'nirapod') {
     super(name);
@@ -195,6 +197,9 @@ export class NirapodDB extends Dexie {
       });
     // Version 3: Nirapod Assistant chat history (on this phone only; "Delete all my data" removes it).
     this.version(3).stores({ chat: '++id, at' });
+    // Version 4: Family Plan (opt-in). The family key and pairing data live only here; "Leave family" and
+    // "Delete all my data" remove them (and this device's records on the relay).
+    this.version(4).stores({ family: 'id' });
   }
 }
 

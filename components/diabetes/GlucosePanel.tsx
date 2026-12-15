@@ -8,6 +8,8 @@ import { formatGlucose, isLowGlucose, toMmol, type GlucoseUnit } from '@/lib/rul
 import type { GlucoseKind, GlucoseReading } from '@/lib/store/db';
 import { addGlucose, GLUCOSE_KINDS, glucoseSince } from '@/lib/store/diabetes';
 import LowGlucoseAlert from './LowGlucoseAlert';
+import { sendFamilyAlert, type FamilyAlertResult } from '@/lib/family/alerts';
+import { ME } from '@/lib/store/db';
 
 interface Props {
   personId: string;
@@ -22,12 +24,14 @@ interface Props {
 export default function GlucosePanel({ personId, unit, forMeal, refresh, onSaved }: Props) {
   const t = useTranslations('diabetes.glucose');
   const ts = useTranslations('settings');
+  const tf = useTranslations('family.alert');
   const format = useFormatter();
   const [value, setValue] = useState('');
   const [kind, setKind] = useState<GlucoseKind>(forMeal ? 'twoHour' : 'fasting');
   const [error, setError] = useState(false);
   const [low, setLow] = useState<number | null>(null);
   const [saved, setSaved] = useState(false);
+  const [familyAlert, setFamilyAlert] = useState<FamilyAlertResult | null>(null);
   const [recent, setRecent] = useState<GlucoseReading[]>([]);
 
   useEffect(() => {
@@ -55,6 +59,9 @@ export default function GlucosePanel({ personId, unit, forMeal, refresh, onSaved
     setError(false);
     await addGlucose({ personId, takenAt: Date.now(), mmol, kind, ...(kind === 'twoHour' && forMeal ? { mealId: forMeal.id } : {}) });
     setLow(isLowGlucose(mmol) ? mmol : null);
+    setFamilyAlert(null);
+    // Rule 6: the low-sugar guidance is shown first; alerting the family is extra and runs in the background.
+    if (isLowGlucose(mmol) && personId === ME) sendFamilyAlert('low_sugar').then(setFamilyAlert);
     setSaved(true);
     setValue('');
     onSaved();
@@ -64,6 +71,11 @@ export default function GlucosePanel({ personId, unit, forMeal, refresh, onSaved
   return (
     <section className="space-y-4" data-testid="glucose-panel">
       {low !== null && <LowGlucoseAlert mmol={low} />}
+      {low !== null && familyAlert === 'sent' && (
+        <p role="status" className="font-semibold text-red-900" data-testid="family-alert-sent">
+          {tf('sent')}
+        </p>
+      )}
       <div className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
         <h2 className="text-xl font-bold">{t('add')}</h2>
         {forMeal && kind === 'twoHour' && (

@@ -4,6 +4,7 @@ import { setRequestLocale } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
 import CameraCapture from '@/components/CameraCapture';
 import Icon, { type IconName } from '@/components/Icon';
+import CheckinButton from '@/components/family/CheckinButton';
 
 const MODULES = [
   { key: 'diabetes', href: '/diabetes', icon: 'plate', tone: 'border-green-700' },
@@ -21,6 +22,7 @@ export default function HomePage({ params }: { params: Promise<{ locale: string 
 
   return (
     <div className="space-y-6">
+      <CheckinButton />
       <section className="space-y-2">
         <CameraCapture size="large" label={t('cameraButton')} livePreview />
         <p className="text-center text-slate-700">{t('cameraHint')}</p>

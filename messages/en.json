@@ -456,7 +456,7 @@
       },
       "subscribe": "Coming soon",
       "free": "The plate signal, blood sugar readings, low-sugar help and Emergency stay free.",
-      "family": "See the Family Plan preview"
+      "family": "Open the Family Plan"
     }
   },
   "skin": {
@@ -906,9 +906,9 @@
       "llmNone": "This copy has no AI service set up: medicines are typed with suggestions from the medicine list, or found on the phone from a printed prescription, and explanations use a fixed template.",
       "llmChecking": "Checking which AI service is set up…"
     },
-    "familyTitle": "Family Plan (Premium idea)",
-    "family": "For children who live away from their parents: daily check-ins, reminders in their own voice, refill and emergency alerts. It is a preview and not live yet; sharing will be opt-in by the parent and end-to-end encrypted.",
-    "familyLink": "See the Family Plan preview",
+    "familyTitle": "Family Plan",
+    "family": "For children who live away from their parents. Live now: pairing phones, the daily “I'm fine today” check-in and emergency alerts to family, end-to-end encrypted and opt-in. Voice reminders, refill alerts and the other features are still previews.",
+    "familyLink": "Open the Family Plan",
     "mcpTitle": "Nirapod data for other AI assistants (MCP)",
     "mcp": "Nirapod also offers its checked medicine list, cheaper same-generic brands, duplicate-medicine check, food carbohydrates and expiry check to other AI assistants through a read-only Model Context Protocol server. It shares only public reference data — never your data — and follows the same safety rules.",
     "mcpMore": "Two more read-only MCP servers share Nirapod's emergency rules (danger signs, low blood sugar first, nearby hospitals) and its lab report ranges (low, normal or high, explained without a diagnosis).",
@@ -930,13 +930,14 @@
   },
   "family": {
     "title": "Family Plan",
-    "premium": "Premium · preview",
+    "premium": "Premium",
     "headline": "Stay close to your parents' health, even from far away.",
-    "intro": "Our main Premium idea, for children who live away from their parents. This page shows what we are building. Nothing on it works yet: no sharing, no sync and no payment.",
-    "featuresTitle": "What the Family Plan will do",
+    "intro": "For children who live away from their parents. Live now: pairing phones, the “I'm fine today” check-in and emergency alerts to family. The other features below are still previews.",
+    "featuresTitle": "What the Family Plan does",
     "status": {
       "progress": "In progress",
-      "soon": "Coming soon"
+      "soon": "Coming soon",
+      "live": "Ready"
     },
     "open": "See preview",
     "features": {
@@ -1057,7 +1058,7 @@
     },
     "privacy": {
       "title": "Privacy",
-      "body": "Family sharing will be opt-in by the parent and end-to-end encrypted. Free users' data never leaves the phone. Skin photos are never shared."
+      "body": "Family Plan is opt-in. Shared items are encrypted on the phone with a family key that the server never sees. The server holds only ciphertext, deleted after 7 days or once every paired device has received it. Skin photos are never shared."
     },
     "price": {
       "line": "Planned price: about BDT 99–149 per month",
@@ -1067,11 +1068,170 @@
     "free": "Skin screening, Medicine Safety and Emergency are free. In the Diabetes Companion, the plate signal, blood sugar entry and low-sugar help stay free after the trial.",
     "homeCard": {
       "title": "Family Plan",
-      "desc": "For children who live away from their parents — Family Plan, coming soon",
-      "badge": "Coming soon"
+      "desc": "For children who live away from their parents — pair phones, daily check-in and emergency alerts",
+      "badge": "New"
     },
-    "moreLink": "Family Plan (preview)",
-    "moreDesc": "Our main Premium idea: help your parents from far away. Not live yet."
+    "moreLink": "Family Plan",
+    "moreDesc": "Help your parents from far away: pair phones, daily check-in and emergency alerts.",
+    "openLive": "Use it now",
+    "hub": {
+      "title": "Your family",
+      "loading": "Checking…",
+      "notConnected": "Family sharing is not connected yet.",
+      "notConnectedHint": "The family relay is not set up on this server. Everything else in Nirapod works as usual, including Emergency.",
+      "start": "Who uses this phone?",
+      "parentButton": "This is the parent's phone — set up my family",
+      "parentHint": "This phone creates a family key. Your children join with a link or QR code from this phone, and you approve each phone here.",
+      "childButton": "I want to join my parent's family",
+      "childHint": "Open the link or scan the QR code shown on your parent's phone, or type the 6 words.",
+      "failed": "Something went wrong. Please check the internet and try again.",
+      "forget": "Remove family data from this phone",
+      "premiumLocked": "The daily check-in is part of Premium, which cannot be bought yet. Turn on demo mode in Settings to try it. Emergency alerts to family are always free.",
+      "emergencyFree": "Emergency alerts to family are free for everyone.",
+      "checkinWhere": "Your “I'm fine today” button is on the home screen.",
+      "keyChanged": "The family key was changed.",
+      "invite": {
+        "title": "Add a family member",
+        "body": "On your child's phone, scan this code or open the link. Up to {max} phones in one family, including yours.",
+        "copy": "Copy the link",
+        "copied": "Link copied",
+        "share": "Share the link",
+        "qrAlt": "QR code to join this family",
+        "words": "Show a 6-word code instead",
+        "wordsBody": "Type these words on your child's phone within 10 minutes. They work once.",
+        "wordsFailed": "Could not make a code. Please try again.",
+        "full": "Your family has the most phones allowed ({max})."
+      },
+      "requests": {
+        "title": "Waiting for your approval",
+        "body": "Approve only phones you know. An approved phone sees your check-ins and emergency alerts.",
+        "unknown": "Unknown phone (it does not have your family invite)",
+        "approve": "Approve",
+        "reject": "Reject"
+      },
+      "devices": {
+        "title": "Paired phones",
+        "none": "No phones paired yet.",
+        "remove": "Remove",
+        "removed": "Phone removed. Your family key was changed and shared again with the other phones."
+      },
+      "settings": {
+        "title": "Alert settings",
+        "deadline": "Check-in time — your family is told if there is no check-in by then",
+        "save": "Save the time",
+        "saved": "Saved and sent to your family.",
+        "location": "Share my location in emergency alerts",
+        "locationHint": "Off unless you turn it on. When on, your phone adds its location to emergency alerts only."
+      },
+      "leave": {
+        "parent": "Close my family",
+        "member": "Leave family",
+        "confirm": "Are you sure? This removes this phone's family data, here and on the relay.",
+        "confirmParent": "Are you sure? This closes the family for every paired phone and removes its data, here and on the relay.",
+        "yes": "Yes, remove",
+        "no": "Cancel"
+      },
+      "member": {
+        "pending": "Waiting for {parent} to approve this phone on their own phone.",
+        "connected": "Connected to {parent}'s phone.",
+        "removed": "This phone is no longer in the family."
+      }
+    },
+    "join": {
+      "title": "Join your family",
+      "intro": "This phone will receive your parent's check-ins and emergency alerts. Your parent approves it on their own phone.",
+      "fromLink": "Invite found. Fill in the details below.",
+      "noLink": "Type the 6 words shown on your parent's phone.",
+      "words": "6-word code",
+      "myName": "Your name (your parent sees it when approving)",
+      "parentLabel": "What do you call your parent?",
+      "labels": {
+        "amma": "Amma",
+        "abba": "Abba",
+        "other": "Other name"
+      },
+      "parentPhone": "Your parent's phone number (optional, for the Call button; stays on this phone)",
+      "privacy": "Your name is encrypted on this phone before it is sent; the server cannot read it.",
+      "join": "Ask to join",
+      "joining": "Sending the request…",
+      "already": "This phone is already in a family.",
+      "back": "Open Family Plan",
+      "errors": {
+        "name": "Please fill in your name and what you call your parent.",
+        "words": "Please type the 6 words exactly as shown.",
+        "wordsNotFound": "This code was not found or has expired. Ask for a new one.",
+        "full": "This family already has the most phones allowed.",
+        "notFound": "This family was not found. Ask for a new invite.",
+        "offline": "No internet. Please try again."
+      }
+    },
+    "checkin": {
+      "button": "I'm fine today",
+      "hint": "One tap tells your family you are well today.",
+      "sent": "Sent at {time}. Your family will see a green tick.",
+      "failed": "Could not send. Please check the internet and try again.",
+      "statusTitle": "{parent} today",
+      "done": "{parent} checked in at {time}.",
+      "waiting": "No check-in yet today. Expected by {deadline}.",
+      "missed": "No check-in from {parent} by {deadline}. Please give them a call.",
+      "call": "Call {parent}"
+    },
+    "alert": {
+      "title": "{parent} may need help",
+      "low_sugar": "{parent} saved a low blood sugar reading at {time}.",
+      "emergency_999": "{parent} tapped Call 999 at {time}.",
+      "note": "This alert asks you to check on them. It does not say what is wrong.",
+      "call": "Call {parent}",
+      "location": "Open {parent}'s location",
+      "noLocation": "Location was not shared.",
+      "hospitals": "Nearby hospitals",
+      "hospitalsNear": "Hospitals near {parent}",
+      "seen": "I have seen this",
+      "recent": "Recent alerts",
+      "sent": "Your family was alerted."
+    },
+    "notify": {
+      "title": "Notifications",
+      "turnOn": "Turn on notifications",
+      "on": "Notifications are on for this phone.",
+      "denied": "Notifications are blocked. You can allow them in the browser settings.",
+      "unsupported": "This browser cannot show notifications here. Keep Nirapod open to see alerts.",
+      "ios": "On iPhone, notifications work only after you add Nirapod to the Home Screen (Share → Add to Home Screen), on iOS 16.4 or later.",
+      "pollNote": "While Nirapod is open, it also checks for new items every few seconds.",
+      "pushTitle": "Nirapod — family",
+      "pushBody": "New family update. Open Nirapod to see it.",
+      "pushUrgentTitle": "Nirapod — urgent family alert",
+      "pushUrgentBody": "Your parent may need help. Open Nirapod now."
+    },
+    "banner": {
+      "newDevice": "A phone wants to join your family. Open Family Plan to approve or reject it.",
+      "missed": "No check-in from {parent} by {deadline}.",
+      "open": "Open",
+      "dismiss": "Dismiss"
+    },
+    "demo": {
+      "title": "Demo: two phones on this screen",
+      "body": "Runs the full family flow with two simulated phones in this browser, with real encryption. Nothing is sent to a server.",
+      "parentName": "Amma",
+      "childName": "Rafi",
+      "parentPhone": "Parent's phone ({name})",
+      "childPhone": "Child's phone ({name})",
+      "setup": "Set up family",
+      "waitSetup": "Set up the family on the parent's phone first.",
+      "join": "Open the invite and ask to join",
+      "requestFrom": "{name}'s phone asks to join.",
+      "approve": "Approve {name}",
+      "childPending": "Waiting for approval…",
+      "childConnected": "Connected",
+      "checkin": "I'm fine today",
+      "tap999": "Tap Call 999 (simulated)",
+      "low": "Save low sugar 3.2 mmol/L (simulated)",
+      "lowNote": "On a real phone the low-sugar guidance appears first; the family alert is extra.",
+      "remove": "Remove {name}'s phone",
+      "removedChild": "Removed — this phone can no longer read family items.",
+      "keyRotated": "Family key changed and shared with the remaining phones.",
+      "reset": "Start the demo again"
+    }
   },
   "assistant": {
     "title": "Nirapod Assistant",

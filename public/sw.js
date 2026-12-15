@@ -5,9 +5,12 @@
  *   so on-device features work offline after first use.
  * - Model metadata (/models/*.json): network first, so a new model version is picked up when online.
  * - /api/*: never cached (nothing about the user is stored server-side or in the SW cache).
+ * - Family Plan push: the push says only "new item" (or "urgent"); the app fetches and decrypts it. The notification
+ *   wording comes from the app in the user's language (message 'family-texts'), kept in a small cache entry.
  */
-const VERSION = 'v3';
+const VERSION = 'v4';
 const SHELL_CACHE = `nirapod-shell-${VERSION}`;
+const TEXT_CACHE = 'nirapod-family-texts';
 const ASSET_CACHE = `nirapod-assets-${VERSION}`;
 const SHELL_PAGES = ['/bn', '/en', '/bn/emergency', '/en/emergency'];
 const SHELL_FILES = [
@@ -45,7 +48,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
-      const keep = new Set([SHELL_CACHE, ASSET_CACHE]);
+      const keep = new Set([SHELL_CACHE, ASSET_CACHE, TEXT_CACHE]);
       for (const key of await caches.keys()) if (!keep.has(key)) await caches.delete(key);
       await self.clients.claim();
     })(),
@@ -116,4 +119,49 @@ self.addEventListener('fetch', (event) => {
       })(),
     );
   }
+});
+
+self.addEventListener('message', (event) => {
+  const d = event.data;
+  if (!d || d.type !== 'family-texts') return;
+  const texts = { title: String(d.title || ''), body: String(d.body || ''), urgentTitle: String(d.urgentTitle || ''), urgentBody: String(d.urgentBody || '') };
+  event.waitUntil(caches.open(TEXT_CACHE).then((c) => c.put('/__family-texts', new Response(JSON.stringify(texts)))));
+});
+
+self.addEventListener('push', (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = {};
+  }
+  event.waitUntil(
+    (async () => {
+      const hit = await (await caches.open(TEXT_CACHE)).match('/__family-texts');
+      const texts = hit ? await hit.json() : { title: 'Nirapod', body: '', urgentTitle: 'Nirapod', urgentBody: '' };
+      const urgent = data.urgent === true;
+      for (const c of await self.clients.matchAll({ type: 'window' })) c.postMessage({ type: 'family-new' });
+      await self.registration.showNotification(urgent ? texts.urgentTitle : texts.title, {
+        body: urgent ? texts.urgentBody : texts.body,
+        tag: urgent ? 'family-urgent' : 'family',
+        renotify: urgent,
+        requireInteraction: urgent,
+        icon: '/icons/icon-192.png',
+      });
+    })(),
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(
+    (async () => {
+      const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      if (wins.length) {
+        wins[0].postMessage({ type: 'family-new' });
+        return wins[0].focus();
+      }
+      return self.clients.openWindow('/');
+    })(),
+  );
 });
