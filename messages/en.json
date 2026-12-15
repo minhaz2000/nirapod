@@ -911,7 +911,19 @@
     "familyLink": "See the Family Plan preview",
     "mcpTitle": "Nirapod data for other AI assistants (MCP)",
     "mcp": "Nirapod also offers its checked medicine list, cheaper same-generic brands, duplicate-medicine check, food carbohydrates and expiry check to other AI assistants through a read-only Model Context Protocol server. It shares only public reference data — never your data — and follows the same safety rules.",
-    "mcpMore": "Two more read-only MCP servers share Nirapod's emergency rules (danger signs, low blood sugar first, nearby hospitals) and its lab report ranges (low, normal or high, explained without a diagnosis)."
+    "mcpMore": "Two more read-only MCP servers share Nirapod's emergency rules (danger signs, low blood sugar first, nearby hospitals) and its lab report ranges (low, normal or high, explained without a diagnosis).",
+    "credits": {
+      "title": "Data credits",
+      "skinIntro": "The skin screening model was trained on these two open datasets. Thank you to their authors.",
+      "licence": "Licence",
+      "doi": "DOI",
+      "authors": "Authors and details: see the dataset page",
+      "datasets": {
+        "scabies_benchmark": "A Benchmark Image Dataset for Scabies Detection",
+        "skindisnet": "SkinDisNet"
+      },
+      "prototype": "The skin screening model is a research prototype. It was trained on datasets that include a non-commercial licence (CC BY-NC 4.0)."
+    }
   },
   "common": {
     "comingSoon": "Coming soon"

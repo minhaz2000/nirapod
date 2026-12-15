@@ -35,3 +35,28 @@ test('About mentions the MCP server in both languages', async ({ page }) => {
   await expect(page.getByTestId('about-mcp')).toContainText('MCP');
   await expect(page.getByTestId('about-mcp-more')).toContainText('ল্যাব রিপোর্টের');
 });
+
+for (const [locale, title, prototype] of [
+  ['en', 'Data credits', 'research prototype'],
+  ['bn', 'ডেটা কৃতজ্ঞতা', 'গবেষণা প্রোটোটাইপ'],
+] as const) {
+  test(`About (${locale}): data credits list both skin datasets with licences exactly as in skin.json`, async ({ page, request }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    const meta = (await (await request.get('/models/skin.json')).json()) as { datasets: { source: string; licence: string }[] };
+    await page.goto(`/${locale}/about`);
+    const credits = page.getByTestId('about-credits');
+    await expect(credits.getByRole('heading', { level: 2 })).toHaveText(title);
+    for (const [source, name, doi] of [
+      ['scabies_benchmark', 'A Benchmark Image Dataset for Scabies Detection', '10.17632/6scrcbtzbx.1'],
+      ['skindisnet', 'SkinDisNet', '10.17632/yj3md44hxg.2'],
+    ] as const) {
+      const item = page.getByTestId(`credit-${source}`);
+      await expect(item).toContainText(name);
+      await expect(item.getByTestId('credit-licence')).toHaveText(meta.datasets.find((d) => d.source === source)!.licence);
+      await expect(item.locator(`a[href="https://doi.org/${doi}"]`)).toHaveCount(1);
+    }
+    await expect(page.getByTestId('credit-prototype')).toContainText(prototype);
+    await expect(page.getByTestId('credit-prototype')).toContainText('CC BY-NC 4.0');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+}
