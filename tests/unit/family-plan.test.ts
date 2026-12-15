@@ -14,11 +14,11 @@ describe('Family Plan feature list', () => {
     expect(FAMILY_FEATURES.map((f) => f.id)).toEqual(['checkin', 'voice', 'remote', 'refill', 'emergency', 'plate', 'visit', 'story']);
   });
 
-  it('1, 2, 4, 5 and 8 are live; 3 is "in progress"; 6 and 7 are "coming soon"', () => {
+  it('all but 7 are live; 7 (after-visit summary) is "coming soon"', () => {
     const byNumber = (status: string) => FAMILY_FEATURES.flatMap((f, i) => (f.status === status ? [i + 1] : []));
-    expect(byNumber('live')).toEqual([1, 2, 4, 5, 8]);
-    expect(byNumber('progress')).toEqual([3]);
-    expect(byNumber('soon')).toEqual([6, 7]);
+    expect(byNumber('live')).toEqual([1, 2, 3, 4, 5, 6, 8]);
+    expect(byNumber('progress')).toEqual([]);
+    expect(byNumber('soon')).toEqual([7]);
     expect(FAMILY_PLAN_LIVE).toBe(true);
   });
 

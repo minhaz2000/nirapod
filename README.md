@@ -11,7 +11,7 @@ One camera screen, four protections:
 | **Medicine Safety** | Scan a medicine pack (on-device OCR) → what it is, expiry, suspicious signs, cheaper same-generic brands. Explain a printed lab report and a prescription together: double doses, interactions, allergy / pregnancy flags, plain-language explanation | ✅ built |
 | **Diabetes Companion** | Plate photo → on-device food recognition (16 Bangladeshi foods) → one-tap portion check → green / amber / red signal, personalised from 2-hour glucose readings. Full care: meal / walk / medicine / check-up reminders, glucose charts, printable doctor report, family mode, weekly summary | ✅ built (7-week trial, then a Premium stub; sugar entry and low-sugar help always free) |
 | **Private Skin Screening** | Skin photo → scabies likelihood with confidence and heatmap, on the phone only → home care / see a doctor soon / go to hospital now | ✅ built (research-prototype model, see About → Data credits) |
-| **Family Plan** | Pair a child's phone with the parent's (QR / link / 6-word code, parent approves), daily “I'm fine today” check-in, emergency alerts to family when the parent taps 999 or saves a low sugar reading (with location if the parent turns it on). End-to-end encrypted relay | ✅ steps 1–2 built: pairing, check-in, emergency alerts, voice reminders (child records ≤ 20 s, parent's phone plays it daily), pills-in-hand refill alerts on both phones (“Order” is only “Coming soon”), monthly summary (numbers only). Premium is a stub — demo mode unlocks it; emergency alerts are free. ✅ step 3: opt-in Telegram alert via n8n (free; plain text, off by default). ⏳ remote setup, plate sharing. 🗓️ SMS alerts planned (“Coming soon” in the app) |
+| **Family Plan** | Pair a child's phone with the parent's (QR / link / 6-word code, parent approves), daily “I'm fine today” check-in, emergency alerts to family when the parent taps 999 or saves a low sugar reading (with location if the parent turns it on). End-to-end encrypted relay | ✅ steps 1–2 built: pairing, check-in, emergency alerts, voice reminders (child records ≤ 20 s, parent's phone plays it daily), pills-in-hand refill alerts on both phones (“Order” is only “Coming soon”), monthly summary (numbers only). Premium is a stub — demo mode unlocks it; emergency alerts are free. ✅ step 3: opt-in Telegram alert via n8n (free; plain text, off by default). ✅ step 4: remote setup (the child proposes a reminder time for a saved medicine or simple mode on/off; the parent accepts on their own phone; dose text never edited), simple mode (large text and buttons, read-aloud only where the phone has a voice for the language), plate sharing (food names + signal colour, optional photo ≤ 640 px JPEG; the child reacts with 1 of 4 emoji + a preset message). ⏳ after-visit summary. 🗓️ SMS alerts planned (“Coming soon” in the app) |
 
 Built for the International AI Builders Congress 2026 (Idea to Unicorn track, HealthSphere AI). Project guide and
 rules: [`CLAUDE.md`](CLAUDE.md). Model training on Kaggle: [`KAGGLE.md`](KAGGLE.md), [`notebooks/`](notebooks/).
@@ -148,6 +148,26 @@ Step 2 items, all sealed with the family key like the rest:
   check-in, average glucose (stored in mmol/L, shown in each phone's unit), number of readings below 3.9 mmol/L and
   doses marked taken — and shared on request. Numbers only; the only advice is “Show this to your doctor”.
 
+Step 4 items (Premium; demo mode unlocks them), sealed the same way:
+
+- **Remote setup** (`meds`, `proposal`, `proposal-result`): the parent's phone shares the list of its active saved
+  medicines (name, strength, dose text as written, reminder times) whenever it changes. A child proposes either
+  *moving one existing reminder time* of one of those medicines (or the first time for a medicine that has none), or
+  simple mode on/off. A proposal carries no dose text — any extra field is dropped on arrival
+  (`lib/family/remote.ts`). The parent's phone lists each proposal with **Accept / Decline**; only Accept changes
+  anything, and it re-reads the medicine from the parent's own database and updates **only its reminder times**
+  (`reminderChange`): no dose is added or removed, brand / strength / dose text are never edited. If the medicine
+  changed meanwhile, nothing is applied and the child sees “not applied”.
+- **Simple mode** (Settings, or an accepted proposal): the whole app is drawn at 125 % (text, buttons, tap targets).
+  A “Read aloud” button (speechSynthesis) appears on banners, proposals and shared plates **only if the phone has a
+  voice for the app's language** — for Bangla a `bn-*` voice; an English voice never reads Bangla (`lib/a11y/speech.ts`).
+- **Plate sharing** (`plate`, media limit; `reaction`): after a plate scan on the parent's own phone, “Share with
+  family” sends the food names, the signal colour and the time; the photo only if the parent ticks “Include the
+  photo”, redrawn at most 640 px and re-encoded as JPEG ≤ 300 KB (`PLATE_PHOTO_MAX_*` in `config/family.ts`; redrawing
+  also drops EXIF / location). Food photos only: there is no share button on the skin page, and skin code never imports
+  the family code (both tested). A child reacts with one of 4 emoji (👏 ❤️ 💪 🙂) and one of 4 preset kind messages —
+  no free text, no food or medicine advice.
+
 ## Telegram alert via n8n (optional, opt-in)
 
 A separate switch, “Also alert on Telegram”, off by default. When the user taps Call 999 or saves a sugar reading
@@ -185,7 +205,7 @@ It also needs the Family Plan's Upstash Redis (link codes and rate limits). With
 
 - **SMS alerts** — planned. The app shows a disabled “SMS alert — শিগগিরই আসছে / Coming soon” option; there is no SMS
   code or SMS environment variable yet.
-- Family Plan step 4: remote setup + simple mode, plate sharing.
+- Family Plan: after-visit summary (what changed after a new prescription) — still a preview.
 
 ## Deploying (Vercel)
 

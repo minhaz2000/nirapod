@@ -29,10 +29,25 @@ export interface RelayStore {
 
 /**
  * Text items (check-in, alerts, settings, key rotation, welcome, refill alerts, monthly summaries, voice-reminder
- * removals) and audio items (voice reminders). The relay sees only the type (to apply the size limit), never content.
+ * removals, the parent's medicine list for remote setup, proposals and their answers, plate reactions) and media
+ * items (voice reminders, shared plates with an optional small photo). The relay sees only the type (to apply the
+ * size limit), never content.
  */
-export const TEXT_TYPES = ['checkin', 'alert', 'settings', 'rekey', 'welcome', 'refill', 'summary', 'voice-del'] as const;
-export const AUDIO_TYPES = ['voice'] as const;
+export const TEXT_TYPES = [
+  'checkin',
+  'alert',
+  'settings',
+  'rekey',
+  'welcome',
+  'refill',
+  'summary',
+  'voice-del',
+  'meds',
+  'proposal',
+  'proposal-result',
+  'reaction',
+] as const;
+export const AUDIO_TYPES = ['voice', 'plate'] as const;
 export type ItemType = (typeof TEXT_TYPES)[number] | (typeof AUDIO_TYPES)[number];
 
 export function sizeLimit(type: string): number | null {

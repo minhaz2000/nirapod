@@ -6,9 +6,9 @@ import Icon from '@/components/Icon';
 import { Link } from '@/i18n/navigation';
 import { REFILL_WARNING_DAYS } from '@/config/refill';
 import { refillStatus } from '@/lib/care/refill';
-import { deleteVoice, sendSummary, sendVoice, type FamilyState } from '@/lib/family/client';
+import { deleteVoice, markPlatesSeen, markReactionsSeen, sendProposal, sendReaction, sendSummary, sendVoice, type FamilyState } from '@/lib/family/client';
 import { http } from '@/lib/family/local';
-import { mySummary } from '@/lib/family/parent-local';
+import { acceptProposal, declineProposal, mySummary } from '@/lib/family/parent-local';
 import type { MonthlySummary } from '@/lib/family/summary';
 import { VOICES_CHANGED, deleteVoiceLocal, listVoices, setVoiceActive } from '@/lib/family/voice-local';
 import type { GlucoseUnit } from '@/lib/rules/glucose';
@@ -17,7 +17,9 @@ import { ME, type MedicinePlan, type VoiceReminder } from '@/lib/store/db';
 import { getSettings } from '@/lib/store/settings';
 import MonthlySummaryCard from './MonthlySummaryCard';
 import OrderComingSoon from './OrderComingSoon';
+import { PlateFeed, ReactionList } from './PlateShare';
 import RefillNotices from './RefillNotices';
+import { ProposalList, ProposeCard } from './RemoteSetup';
 import VoiceList from './VoiceList';
 import VoiceRecorder from './VoiceRecorder';
 
@@ -75,8 +77,21 @@ export function ParentExtras({ state, save }: { state: FamilyState; save: (s: Fa
 
   const counted = plans.map((p) => ({ p, s: refillStatus(p) })).filter((x) => x.s);
 
+  const unseenReactions = (state.reactions ?? []).some((r) => !r.seen);
+  useEffect(() => {
+    // Opening the family page counts as seeing the plate reactions.
+    if (unseenReactions) void save(markReactionsSeen(state));
+  }, [unseenReactions, save, state]);
+
   return (
     <>
+      <ProposalList
+        proposals={state.proposals ?? []}
+        plans={plans}
+        onAccept={async (pid) => save((await acceptProposal(http, state, pid)).state)}
+        onDecline={async (pid) => save(await declineProposal(http, state, pid))}
+      />
+      <ReactionList reactions={state.reactions ?? []} />
       <VoiceList items={voices} onToggle={(id, a) => void setVoiceActive(id, a)} onDelete={(id) => void deleteVoiceLocal(id)} />
 
       <section className={card} data-testid="refill-status">
@@ -147,8 +162,20 @@ export function MemberExtras({ state, save }: { state: FamilyState; save: (s: Fa
   const unit = useGlucoseUnit();
   const parent = state.parentLabel ?? '';
   const latest = state.summaries?.[0];
+  const unseenPlates = (state.plates ?? []).some((p) => !p.seen);
+  useEffect(() => {
+    // Opening the family page counts as seeing the shared plates.
+    if (unseenPlates) void save(markPlatesSeen(state));
+  }, [unseenPlates, save, state]);
   return (
     <>
+      <PlateFeed plates={state.plates ?? []} parentLabel={parent} onReact={async (sid, emoji, msg) => save(await sendReaction(http, state, sid, emoji, msg))} />
+      <ProposeCard
+        parentLabel={parent}
+        meds={state.meds ?? []}
+        sent={state.sentProposals ?? []}
+        onSend={async (body, label) => save(await sendProposal(http, state, body, label))}
+      />
       <VoiceRecorder
         parentLabel={parent}
         sent={state.sentVoices}

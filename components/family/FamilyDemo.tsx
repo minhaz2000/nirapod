@@ -7,8 +7,10 @@ import { doseTimes } from '@/lib/care/schedule';
 import { b64ToBlob } from '@/lib/family/voice-local';
 import { buildMonthlySummary, monthStart } from '@/lib/family/summary';
 import type { DoseLog, MedicinePlan } from '@/lib/store/db';
+import { medOptions, reminderChange } from '@/lib/family/remote';
 import {
   alertPayload,
+  answerProposal,
   approveDevice,
   createFamily,
   inviteOf,
@@ -19,6 +21,10 @@ import {
   removeDevice,
   sendAlert,
   sendCheckin,
+  sendProposal,
+  sendReaction,
+  shareMeds,
+  sharePlate,
   sendRefill,
   sendSummary,
   sendVoice,
@@ -32,7 +38,11 @@ import FamilyAlertView from './FamilyAlertView';
 import { useGlucoseUnit } from './FamilyExtras';
 import InviteCard from './InviteCard';
 import MonthlySummaryCard from './MonthlySummaryCard';
+import { PlateFeed, ReactionList } from './PlateShare';
 import RefillNotices from './RefillNotices';
+import { ProposalList, ProposeCard } from './RemoteSetup';
+import { randomId } from '@/lib/family/crypto';
+import { useFoodName } from '@/components/diabetes/useFoodName';
 import VoiceList, { type VoiceItem } from './VoiceList';
 import VoiceRecorder from './VoiceRecorder';
 
@@ -88,6 +98,8 @@ export default function FamilyDemo() {
   const [voices, setVoices] = useState<VoiceItem[]>([]);
   const [plan, setPlan] = useState<MedicinePlan>(() => demoPlan(Date.now()));
   const [refillTold, setRefillTold] = useState(false);
+  const [simpleOn, setSimpleOn] = useState(false);
+  const food = useFoodName();
   const unit = useGlucoseUnit();
   const tv = useTranslations('family');
   const parentName = t('parentName');
@@ -123,6 +135,37 @@ export default function FamilyDemo() {
         return next;
       });
     }
+  }
+
+  /** The simulated parent's phone shares its saved-medicine list (only when it changed). */
+  async function shareList(p: FamilyState, pl: MedicinePlan) {
+    const next = await shareMeds(transport, p, medOptions([pl]));
+    setParent(next);
+    return next;
+  }
+
+  /** Accept on the simulated parent's phone: only the reminder time changes; the dose text stays as written. */
+  async function acceptDemo(pid: string) {
+    const pending = parent!.proposals?.find((x) => x.p.pid === pid);
+    if (!pending) return;
+    let result: 'accepted' | 'stale' = 'accepted';
+    let nextPlan = plan;
+    if (pending.p.kind === 'simple') setSimpleOn(pending.p.on);
+    else {
+      const change = reminderChange(pending.p, [plan]);
+      if (change.ok) nextPlan = { ...plan, times: change.times };
+      else result = 'stale';
+    }
+    setPlan(nextPlan);
+    const answered = await answerProposal(transport, parent!, pid, result);
+    await shareList(answered, nextPlan);
+    await syncChild();
+  }
+
+  async function sharePlateDemo() {
+    const foods = ['rice', 'daal', 'fish', 'vegetable'].map((cls) => ({ cls, name: food(cls) }));
+    setParent(await sharePlate(transport, parent!, { sid: randomId(), foods, signal: 'amber', takenAt: Date.now() }));
+    await syncChild();
   }
 
   async function takeDose() {
@@ -176,7 +219,7 @@ export default function FamilyDemo() {
                 onClick={() =>
                   run(async () => {
                     const p = await approveDevice(transport, parent!, r);
-                    setParent(p);
+                    await shareList(p, plan);
                     setRequests([]);
                     await syncChild();
                   })
@@ -209,6 +252,29 @@ export default function FamilyDemo() {
                 {t('low')}
               </button>
               <p className="text-xs text-slate-700">{t('lowNote')}</p>
+              <ProposalList
+                proposals={parent!.proposals ?? []}
+                plans={[plan]}
+                onAccept={(pid) => run(() => acceptDemo(pid))}
+                onDecline={(pid) =>
+                  run(async () => {
+                    setParent(await answerProposal(transport, parent!, pid, 'declined'));
+                    await syncChild();
+                  })
+                }
+              />
+              <p className="text-sm" data-testid="demo-times" data-times={plan.times.join(',')}>
+                {t('reminderTimes', { brand: plan.brand, times: plan.times.join(', '), dose: plan.instructions })}
+              </p>
+              {simpleOn && (
+                <p role="status" className="text-sm font-semibold text-green-800" data-testid="demo-simple-on">
+                  {t('simpleOnParent')}
+                </p>
+              )}
+              <button type="button" disabled={busy} data-testid="demo-plate-share" className={`${btn} border-2 border-teal-800 text-teal-900`} onClick={() => run(sharePlateDemo)}>
+                {t('plateShare')}
+              </button>
+              <ReactionList reactions={parent!.reactions ?? []} />
               {voices.length > 0 && (
                 <>
                   <p role="status" className="text-sm font-semibold text-green-800" data-testid="demo-voice-received">
@@ -298,6 +364,23 @@ export default function FamilyDemo() {
                 <CheckinStatusCard parentLabel={parentName} lastCheckinAt={child.lastCheckinAt} deadline={child.checkinDeadline} />
               )}
               <RefillNotices notices={child.refills ?? []} parentLabel={parentName} />
+              <PlateFeed
+                plates={child.plates ?? []}
+                parentLabel={parentName}
+                onReact={async (sid, emoji, msg) => {
+                  setChild(await sendReaction(transport, child, sid, emoji, msg));
+                  await syncParent();
+                }}
+              />
+              <ProposeCard
+                parentLabel={parentName}
+                meds={child.meds ?? []}
+                sent={child.sentProposals ?? []}
+                onSend={async (body, label) => {
+                  setChild(await sendProposal(transport, child, body, label));
+                  await syncParent();
+                }}
+              />
               {child.summaries?.[0] && <MonthlySummaryCard summary={child.summaries[0]} unit={unit} title={tv('summary.memberTitle', { parent: parentName })} />}
               <VoiceRecorder
                 parentLabel={parentName}
@@ -325,6 +408,7 @@ export default function FamilyDemo() {
           setVoices([]);
           setPlan(demoPlan(Date.now()));
           setRefillTold(false);
+          setSimpleOn(false);
         }}
       >
         {t('reset')}

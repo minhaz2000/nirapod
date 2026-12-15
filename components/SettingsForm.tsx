@@ -87,6 +87,24 @@ export default function SettingsForm() {
         </label>
       </section>
 
+      <section className={card}>
+        <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3">
+          <span>
+            <span className="block text-lg font-bold">{t('simpleMode')}</span>
+            <span className="block text-sm text-slate-700">{t('simpleModeHint')}</span>
+          </span>
+          <input
+            type="checkbox"
+            role="switch"
+            data-testid="simple-mode"
+            disabled={!ready}
+            checked={!!settings.simpleMode}
+            onChange={(e) => save({ simpleMode: e.target.checked })}
+            className="size-7 shrink-0 accent-teal-800"
+          />
+        </label>
+      </section>
+
       <ProfileForm key={deleted ? 'wiped' : 'profile'} />
 
       <section className={card}>

@@ -16,6 +16,7 @@ import EmergencyButton from '@/components/EmergencyButton';
 import ServiceWorkerRegister from '@/components/ServiceWorkerRegister';
 import ReminderRunner from '@/components/ReminderRunner';
 import FamilyListener from '@/components/family/FamilyListener';
+import SimpleMode from '@/components/SimpleMode';
 
 export function generateStaticParams() {
   return routing.locales.map((locale) => ({ locale }));
@@ -62,6 +63,7 @@ export default async function LocaleLayout({
           <ServiceWorkerRegister />
           <ReminderRunner />
           <FamilyListener />
+          <SimpleMode />
         </NextIntlClientProvider>
       </body>
     </html>

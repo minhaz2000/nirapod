@@ -138,6 +138,8 @@ export interface Settings {
   trialStart?: number;
   /** Family mode: whose data is shown. */
   activePersonId?: string;
+  /** Simple mode: larger text and buttons, read-aloud where a voice exists. Set here or (Family Plan) by accepting a proposal. */
+  simpleMode?: boolean;
 }
 
 /** Family Plan: a voice reminder recorded by a family member, kept on the parent's phone only. */

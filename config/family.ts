@@ -21,7 +21,7 @@ export const PENDING_DEVICE_TTL_SECONDS = 24 * 60 * 60;
 /** A 6-word pairing code works for this long and only once. */
 export const PAIR_CODE_TTL_SECONDS = 10 * 60;
 
-/** Largest ciphertext per item, in bytes. Voice messages (step 2) get the audio limit. */
+/** Largest ciphertext per item, in bytes. Voice reminders and shared plates (with an optional photo) get the audio limit. */
 export const RELAY_SIZE_LIMITS = { text: 16 * 1024, audio: 600 * 1024 } as const;
 
 /** Requests per device per minute (relay abuse protection; not health data). */
@@ -47,3 +47,13 @@ export const TELEGRAM_ALERT_LIMITS = { perHour: 3, perEventSeconds: 10 * 60 } as
 
 /** Signed requests between Nirapod and n8n are refused if their timestamp is older (or newer) than this. */
 export const SIGNATURE_MAX_AGE_SECONDS = 5 * 60;
+
+/** Plate photos shared with the family are downscaled to fit this many pixels on the longest side (JPEG). */
+export const PLATE_PHOTO_MAX_PX = 640;
+
+/** Largest plate photo shared with the family, in bytes of JPEG (well under the relay's media limit). */
+export const PLATE_PHOTO_MAX_BYTES = 300 * 1024;
+
+/** Most pending remote-setup proposals kept on the parent's phone, and plate shares kept on a child's phone. */
+export const REMOTE_MAX_PENDING = 10;
+export const PLATE_MAX_KEPT = 5;

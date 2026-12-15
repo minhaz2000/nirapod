@@ -11,3 +11,9 @@ html {
 body {
   @apply bg-slate-50 text-slate-900 antialiased;
 }
+
+/* Simple mode (Settings, or accepted from a family member's proposal): everything sized in rem grows — text,
+   buttons and tap targets. */
+html.simple-mode {
+  font-size: 125%;
+}
