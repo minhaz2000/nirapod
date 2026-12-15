@@ -35,3 +35,15 @@ export const VOICE_MAX_SECONDS = 20;
 
 /** Most voice reminders kept on the parent's phone (the oldest is replaced). */
 export const VOICE_MAX_REMINDERS = 12;
+
+/** Telegram alerts (opt-in, plain text through n8n and Telegram): at most this many family members. */
+export const TELEGRAM_MAX_CONTACTS = 3;
+
+/** A Telegram link code works once, for this long; the linked chat id waits on the server at most this long. */
+export const TELEGRAM_CODE_TTL_SECONDS = 10 * 60;
+
+/** Telegram alerts per phone: at most 3 an hour, and 1 per event (999 / low sugar) every 10 minutes. */
+export const TELEGRAM_ALERT_LIMITS = { perHour: 3, perEventSeconds: 10 * 60 } as const;
+
+/** Signed requests between Nirapod and n8n are refused if their timestamp is older (or newer) than this. */
+export const SIGNATURE_MAX_AGE_SECONDS = 5 * 60;

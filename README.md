@@ -11,7 +11,7 @@ One camera screen, four protections:
 | **Medicine Safety** | Scan a medicine pack (on-device OCR) → what it is, expiry, suspicious signs, cheaper same-generic brands. Explain a printed lab report and a prescription together: double doses, interactions, allergy / pregnancy flags, plain-language explanation | ✅ built |
 | **Diabetes Companion** | Plate photo → on-device food recognition (16 Bangladeshi foods) → one-tap portion check → green / amber / red signal, personalised from 2-hour glucose readings. Full care: meal / walk / medicine / check-up reminders, glucose charts, printable doctor report, family mode, weekly summary | ✅ built (7-week trial, then a Premium stub; sugar entry and low-sugar help always free) |
 | **Private Skin Screening** | Skin photo → scabies likelihood with confidence and heatmap, on the phone only → home care / see a doctor soon / go to hospital now | ✅ built (research-prototype model, see About → Data credits) |
-| **Family Plan** | Pair a child's phone with the parent's (QR / link / 6-word code, parent approves), daily “I'm fine today” check-in, emergency alerts to family when the parent taps 999 or saves a low sugar reading (with location if the parent turns it on). End-to-end encrypted relay | ✅ steps 1–2 built: pairing, check-in, emergency alerts, voice reminders (child records ≤ 20 s, parent's phone plays it daily), pills-in-hand refill alerts on both phones (“Order” is only “Coming soon”), monthly summary (numbers only). Premium is a stub — demo mode unlocks it; emergency alerts are free. ⏳ Telegram alert, remote setup, plate sharing |
+| **Family Plan** | Pair a child's phone with the parent's (QR / link / 6-word code, parent approves), daily “I'm fine today” check-in, emergency alerts to family when the parent taps 999 or saves a low sugar reading (with location if the parent turns it on). End-to-end encrypted relay | ✅ steps 1–2 built: pairing, check-in, emergency alerts, voice reminders (child records ≤ 20 s, parent's phone plays it daily), pills-in-hand refill alerts on both phones (“Order” is only “Coming soon”), monthly summary (numbers only). Premium is a stub — demo mode unlocks it; emergency alerts are free. ✅ step 3: opt-in Telegram alert via n8n (free; plain text, off by default). ⏳ remote setup, plate sharing. 🗓️ SMS alerts planned (“Coming soon” in the app) |
 
 Built for the International AI Builders Congress 2026 (Idea to Unicorn track, HealthSphere AI). Project guide and
 rules: [`CLAUDE.md`](CLAUDE.md). Model training on Kaggle: [`KAGGLE.md`](KAGGLE.md), [`notebooks/`](notebooks/).
@@ -148,6 +148,45 @@ Step 2 items, all sealed with the family key like the rest:
   check-in, average glucose (stored in mmol/L, shown in each phone's unit), number of readings below 3.9 mmol/L and
   doses marked taken — and shared on request. Numbers only; the only advice is “Show this to your doctor”.
 
+## Telegram alert via n8n (optional, opt-in)
+
+A separate switch, “Also alert on Telegram”, off by default. When the user taps Call 999 or saves a sugar reading
+below 3.9 mmol/L, up to 3 family members also get a Telegram message. **It is not end-to-end encrypted by Nirapod:** it
+passes through n8n and Telegram as plain text, and the app says so next to the switch. The message carries only
+`event` (`low_sugar` | `emergency_999`), `displayName` (typed by the user, redacted with `lib/privacy/redact.ts`),
+`chatIds` (≤ 3), `time`, `locationUrl` (only if the user turned location on) and `locale` — never a glucose value, a
+medicine or a diagnosis. It is free (rule 11).
+
+| Variable | Purpose |
+|---|---|
+| `N8N_WEBHOOK_URL` | Production URL of the “Nirapod — Telegram alert” n8n workflow |
+| `N8N_WEBHOOK_SECRET` | Shared secret for HMAC-SHA256 signatures, both directions |
+| `TELEGRAM_BOT_USERNAME` | The bot's username without `@` (for `https://t.me/<bot>?start=<code>`) |
+
+It also needs the Family Plan's Upstash Redis (link codes and rate limits). Without these the app shows
+“Telegram alert not connected” and the routes answer 503.
+
+- **Linking:** the phone asks `POST /api/family/telegram/code` for a random one-time code (stored only as a SHA-256
+  hash, with the name to greet, for 10 minutes) and shows `https://t.me/<bot>?start=<code>` as a link and QR. The n8n
+  link workflow receives `/start <code>` and calls `POST /api/family/telegram/link` (signed) with
+  `{ code, chatId, firstName }`; the route keeps the chat id under the code (one use, ≤ 10 minutes). The phone polls
+  `POST /api/family/telegram/check`, stores the chat id in IndexedDB, and the server deletes the entry. The bot
+  replies “আপনি এখন <displayName>-এর Nirapod সতর্কবার্তা পাবেন।” Remove = delete from the phone; `/stop` tells the
+  person to block the bot (Telegram then delivers nothing). Telegram only messages people who pressed Start.
+- **Alert:** `POST /api/family/alert` (zod-validated, strict — any other field is refused) is forwarded to
+  `N8N_WEBHOOK_URL` with `X-Nirapod-Timestamp` and `X-Nirapod-Signature` = HMAC-SHA256(`timestamp + "." + raw body`).
+  n8n rejects requests older than 5 minutes; so does Nirapod for requests from n8n. Rate limits: 3 per phone per hour,
+  1 per event per 10 minutes. Nothing is stored.
+- **n8n setup (in Bangla, for beginners):** [`n8n/README.md`](n8n/README.md). The workflows are
+  `n8n/telegram-alert.workflow.json` and `n8n/telegram-link.workflow.json`, built from the tested Code node scripts in
+  `n8n/code/` by `python scripts/build-n8n-workflows.py`. They contain no secrets.
+
+## Roadmap
+
+- **SMS alerts** — planned. The app shows a disabled “SMS alert — শিগগিরই আসছে / Coming soon” option; there is no SMS
+  code or SMS environment variable yet.
+- Family Plan step 4: remote setup + simple mode, plate sharing.
+
 ## Deploying (Vercel)
 
 - `vercel.json` sets the build command to `npm run build:data && npm run build`, so the medicine database is
@@ -203,6 +242,7 @@ lib/ai          on-device models               lib/ocr       tesseract.js + pars
 lib/rules       deterministic safety rules     lib/explain   template, input check, AI output validator
 lib/privacy     redaction                      lib/store     IndexedDB (dexie)
 lib/family      Family Plan: crypto, relay, client
+lib/telegram    Telegram alert: HMAC signing, link codes, alert schema   n8n/   n8n workflows + Bangla setup guide
 messages/       bn.json, en.json              notebooks/    Kaggle training notebooks
 scripts/        data build, sample images      tests/        Vitest + Playwright
 ```

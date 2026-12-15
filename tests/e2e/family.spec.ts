@@ -73,7 +73,7 @@ test('page: headline, "not connected yet", privacy box, planned price, disabled 
   await expect(page.getByTestId('family-price')).toContainText('Planned price: about BDT 99–149 per month');
   await expect(page.getByTestId('family-price')).toContainText('Not available yet');
   await expect(page.getByTestId('family-coming-soon')).toBeDisabled();
-  await expect(page.getByTestId('family-plan').locator('input, form, textarea')).toHaveCount(0);
+  await expect(page.getByTestId('family-plan').locator('input:not([data-testid="sms-switch"]), form, textarea')).toHaveCount(0);
   await expect(page.getByTestId('emergency-button').first()).toBeVisible(); // rule 11
 });
 
@@ -108,6 +108,18 @@ test('reachable from the home card, the About page and the More tab', async ({ p
   await page.getByTestId('tab-more').click();
   await page.getByTestId('more-family-link').click();
   await expect(page).toHaveURL(/\/en\/family$/);
+});
+
+test('Telegram alert without n8n: "not connected", SMS only "Coming soon" (both languages)', async ({ page }) => {
+  await page.goto('/en/family');
+  await expect(page.getByTestId('telegram-card')).toHaveAttribute('data-connected', 'false');
+  await expect(page.getByTestId('telegram-not-connected')).toContainText('Telegram alert not connected');
+  await expect(page.getByTestId('telegram-switch')).toHaveCount(0);
+  await expect(page.getByTestId('sms-switch')).toBeDisabled();
+  await page.goto('/bn/family');
+  await expect(page.getByTestId('telegram-not-connected')).toContainText('টেলিগ্রাম সতর্কবার্তা যুক্ত হয়নি');
+  await expect(page.getByTestId('sms-soon')).toHaveText('শিগগিরই আসছে / Coming soon');
+  expect((await page.request.post('/api/family/alert', { data: {} })).status()).toBe(503);
 });
 
 test('join page without a relay: "not connected yet", no crash', async ({ page }) => {
