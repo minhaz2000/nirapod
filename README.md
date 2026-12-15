@@ -10,7 +10,8 @@ One camera screen, four protections:
 | **Emergency Support** | Tap-to-select danger signs (chest pain, FAST stroke signs, breathing, unconsciousness, bleeding, low blood sugar) → full-screen alert with one-tap 999, share location, nearby hospitals | ✅ built |
 | **Medicine Safety** | Scan a medicine pack (on-device OCR) → what it is, expiry, suspicious signs, cheaper same-generic brands. Explain a printed lab report and a prescription together: double doses, interactions, allergy / pregnancy flags, plain-language explanation | ✅ built |
 | **Diabetes Companion** | Plate photo → on-device food recognition (16 Bangladeshi foods) → one-tap portion check → green / amber / red signal, personalised from 2-hour glucose readings. Full care: meal / walk / medicine / check-up reminders, glucose charts, printable doctor report, family mode, weekly summary | ✅ built (7-week trial, then a Premium stub; sugar entry and low-sugar help always free) |
-| **Private Skin Screening** | Skin photo → scabies likelihood with confidence, on the phone only | ⏳ model not trained yet (the page shows "model not loaded yet") |
+| **Private Skin Screening** | Skin photo → scabies likelihood with confidence and heatmap, on the phone only → home care / see a doctor soon / go to hospital now | ✅ built (research-prototype model, see About → Data credits) |
+| **Family Plan** | Pair a child's phone with the parent's (QR / link / 6-word code, parent approves), daily “I'm fine today” check-in, emergency alerts to family when the parent taps 999 or saves a low sugar reading (with location if the parent turns it on). End-to-end encrypted relay | ✅ step 1 built (check-in is Premium — stub, demo mode unlocks it; emergency alerts free). ⏳ voice reminders, refill alerts, monthly summary, Telegram alert, remote setup, plate sharing |
 
 Built for the International AI Builders Congress 2026 (Idea to Unicorn track, HealthSphere AI). Project guide and
 rules: [`CLAUDE.md`](CLAUDE.md). Model training on Kaggle: [`KAGGLE.md`](KAGGLE.md), [`notebooks/`](notebooks/).
@@ -109,6 +110,29 @@ alternatives, duplicate generics, FoodNetBD carbohydrates, expiry check, and the
 Two more read-only servers: **Nirapod Emergency MCP** (`npm run --silent mcp:emergency`, `/api/mcp/emergency`) and
 **Nirapod Lab Report MCP** (`npm run --silent mcp:lab`, `/api/mcp/lab`). See [mcp/README.md](mcp/README.md).
 
+## Family Plan relay (optional)
+
+Without these variables the Family Plan page says “Family sharing is not connected yet” and everything else works
+(demo mode still shows the full flow with two simulated phones in one browser). All are server-only.
+
+| Variable | Purpose |
+|---|---|
+| `KV_REST_API_URL`, `KV_REST_API_TOKEN` | Upstash Redis (names set by Vercel's Upstash integration). `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` also work |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Web Push keys (`npx web-push generate-vapid-keys`) |
+| `VAPID_SUBJECT` | Contact for push services, e.g. `mailto:you@example.com` |
+
+How it works (`lib/family/`, `app/api/family/[action]`): the parent's phone creates a random 256-bit AES-GCM family
+key (WebCrypto) and a family id. The join link is `…/family/join#k=<key>&f=<familyId>`; the key is in the URL fragment,
+which browsers never send to a server. The 6-word fallback code stores the invite on the relay encrypted with a key
+derived from the words (PBKDF2), once, for 10 minutes. The parent approves each phone on their own phone (at most 5
+phones per family); removing a phone rotates the family key and re-shares it with the remaining phones (ECDH P-256
+per phone). Every item has a fresh 96-bit IV and associated data `familyId|type|version`. The relay stores only the
+family id, SHA-256 hashes of device tokens, push subscriptions and ciphertext items (7-day TTL, deleted as soon as
+every recipient has them); no names, no plain health data, no IP logs; requests are rate-limited per device. Push
+messages say only “new item” (or “urgent”); the phone fetches and decrypts. On iPhone, notifications need the app
+added to the Home Screen (iOS 16.4+); while the app is open it also checks every 10 s. “Leave family” and
+“Delete all my data” delete this phone's relay records. Timing defaults are in `config/family.ts`.
+
 ## Deploying (Vercel)
 
 - `vercel.json` sets the build command to `npm run build:data && npm run build`, so the medicine database is
@@ -147,13 +171,13 @@ Every rule has tests in `tests/`.
 6. **Low blood sugar first** — glucose below 3.9 mmol/L (70 mg/dL) shows emergency guidance, never "eat less".
 7. **Handwriting must be confirmed** — every line read from a handwritten prescription is confirmed or edited before use.
 8. **The LLM only rephrases verified facts** — `/api/explain` gets structured results only; any medicine name or number not in the input, dose advice or diagnosis → template explanation.
-9. **Privacy** — skin photos never leave the phone; prescription photos have their header cropped off; text is redacted (`lib/privacy/redact.ts`) before every server call; nothing is stored on the server; personal data stays in IndexedDB and "Delete all my data" wipes it.
+9. **Privacy** — skin photos never leave the phone; prescription photos have their header cropped off; text is redacted (`lib/privacy/redact.ts`) before every server call; nothing is stored on the server, except for the Family Plan: Family Plan is opt-in. Shared items are encrypted on the phone with a family key that the server never sees. The server holds only ciphertext, deleted after 7 days or once every paired device has received it. Skin photos are never shared. Telegram alerts (opt-in, separate switch) are the only plain-text exception and contain only the fields listed in the alert section. Personal data stays in IndexedDB and "Delete all my data" wipes it (and this phone's Family Plan records on the relay).
 10. **Cheaper alternatives** match generic, strength and dosage form exactly, with "Confirm with your pharmacist".
 11. **Emergency is free and one tap away on every screen.**
 12. **Clinical thresholds live in `config/`**, each marked "needs clinician review" (or pharmacist / nutritionist review):
     `glucose.ts`, `glucose-targets.ts`, `meal-signal.ts`, `checkups.ts`, `report-ranges.ts`, `interactions.ts`,
     `allergy-groups.ts`, `medicine-test-links.ts`, `medicine-checks.ts`, `danger-signs.ts`, `portion.ts`,
-    `food-class-map.csv`.
+    `food-class-map.csv`, `skin-warning-signs.ts`, `family.ts`.
 
 ## Project layout
 
@@ -163,6 +187,7 @@ components/     UI                            config/       thresholds and curat
 lib/ai          on-device models               lib/ocr       tesseract.js + parsers (expiry, batch, price, reports)
 lib/rules       deterministic safety rules     lib/explain   template, input check, AI output validator
 lib/privacy     redaction                      lib/store     IndexedDB (dexie)
+lib/family      Family Plan: crypto, relay, client
 messages/       bn.json, en.json              notebooks/    Kaggle training notebooks
 scripts/        data build, sample images      tests/        Vitest + Playwright
 ```

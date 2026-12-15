@@ -1,14 +1,16 @@
 /**
- * Family Plan preview (Premium idea): UI only. Every card opens a two-phone mock-up that is clearly labelled
- * "not live yet"; nothing collects sign-ups or contact details, and the price button is disabled.
+ * Family Plan on the default test server, where the relay is NOT connected (no Redis / VAPID):
+ * live features (check-in, emergency alerts) point to the family hub, which says "not connected yet"; the other
+ * cards still open a two-phone mock-up labelled "not live yet"; demo mode runs the full flow with two simulated
+ * phones in one browser, with no server. The real relay flow is in family-relay.family.spec.ts.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { onboardDemo } from './helpers';
+import { onboardDemo, setDemoMode } from './helpers';
 
 const IDS = ['checkin', 'voice', 'remote', 'refill', 'emergency', 'plate', 'visit', 'story'];
 const TEXT = {
-  en: { title: 'Family Plan', label: 'Preview — sample, not live yet', progress: 'In progress', soon: 'Coming soon', parent: "Parent's phone", child: "Child's phone" },
-  bn: { title: 'পরিবার প্ল্যান', label: 'প্রিভিউ — নমুনা, এখনো চালু হয়নি', progress: 'কাজ চলছে', soon: 'শীঘ্রই আসছে', parent: 'বাবা-মায়ের ফোন', child: 'সন্তানের ফোন' },
+  en: { title: 'Family Plan', label: 'Preview — sample, not live yet', live: 'Ready', progress: 'In progress', soon: 'Coming soon', parent: "Parent's phone", child: "Child's phone" },
+  bn: { title: 'পরিবার প্ল্যান', label: 'প্রিভিউ — নমুনা, এখনো চালু হয়নি', live: 'চালু', progress: 'কাজ চলছে', soon: 'শীঘ্রই আসছে', parent: 'বাবা-মায়ের ফোন', child: 'সন্তানের ফোন' },
 } as const;
 
 async function noHorizontalScroll(page: Page) {
@@ -16,7 +18,7 @@ async function noHorizontalScroll(page: Page) {
 }
 
 for (const locale of ['en', 'bn'] as const) {
-  test(`${locale}: every card opens its preview with the "not live yet" label`, async ({ page }) => {
+  test(`${locale}: live cards go to the family hub; every other card opens its preview with the "not live yet" label`, async ({ page }) => {
     const x = TEXT[locale];
     await page.goto(`/${locale}/family`);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(x.title);
@@ -26,9 +28,14 @@ for (const locale of ['en', 'bn'] as const) {
     await expect(cards).toHaveCount(8);
     for (const [i, id] of IDS.entries()) {
       const card = page.getByTestId(`family-card-${id}`);
-      await expect(card.getByTestId('family-status')).toHaveText([1, 2, 3, 5].includes(i + 1) ? x.progress : x.soon);
+      const n = i + 1;
+      await expect(card.getByTestId('family-status')).toHaveText([1, 5].includes(n) ? x.live : [2, 3].includes(n) ? x.progress : x.soon);
       expect((await card.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       await expect(card.locator('svg')).toHaveCount(1); // inline SVG icon
+      if ([1, 5].includes(n)) {
+        await expect(card).toHaveAttribute('href', '#family-hub');
+        continue;
+      }
 
       await card.click();
       const sheet = page.getByTestId('family-sheet');
@@ -53,11 +60,14 @@ for (const locale of ['en', 'bn'] as const) {
   });
 }
 
-test('page: headline, privacy box, planned price, disabled "Coming soon", no sign-up form', async ({ page }) => {
+test('page: headline, "not connected yet", privacy box, planned price, disabled "Coming soon", no sign-up form', async ({ page }) => {
   await page.goto('/en/family');
   await expect(page.getByTestId('family-headline')).toHaveText("Stay close to your parents' health, even from far away.");
+  await expect(page.getByTestId('family-hub')).toHaveAttribute('data-connected', 'false');
+  await expect(page.getByTestId('family-not-connected')).toContainText('Family sharing is not connected yet.');
+  await expect(page.getByTestId('family-emergency-free')).toHaveText('Emergency alerts to family are free for everyone.');
   await expect(page.getByTestId('family-privacy')).toContainText(
-    "Family sharing will be opt-in by the parent and end-to-end encrypted. Free users' data never leaves the phone. Skin photos are never shared.",
+    'Family Plan is opt-in. Shared items are encrypted on the phone with a family key that the server never sees. The server holds only ciphertext, deleted after 7 days or once every paired device has received it. Skin photos are never shared.',
   );
   await expect(page.getByTestId('family-price')).toContainText('Planned price: about BDT 99–149 per month');
   await expect(page.getByTestId('family-price')).toContainText('Not available yet');
@@ -70,7 +80,7 @@ test('at 360 px the two phones stack and nothing scrolls sideways', async ({ pag
   await page.setViewportSize({ width: 360, height: 740 });
   await page.goto('/bn/family');
   await noHorizontalScroll(page);
-  await page.getByTestId('family-card-emergency').click();
+  await page.getByTestId('family-card-voice').click();
   const parent = (await page.getByTestId('phone-parent').boundingBox())!;
   const child = (await page.getByTestId('phone-child').boundingBox())!;
   expect(child.y).toBeGreaterThanOrEqual(parent.y + parent.height - 1);
@@ -82,14 +92,14 @@ test('at 360 px the two phones stack and nothing scrolls sideways', async ({ pag
 
 test('reachable from the home card, the About page and the More tab', async ({ page }) => {
   await page.goto('/en');
-  await expect(page.getByTestId('home-family-card')).toContainText('For children who live away from their parents — Family Plan, coming soon');
+  await expect(page.getByTestId('home-family-card')).toContainText('For children who live away from their parents — pair phones, daily check-in and emergency alerts');
   await page.getByTestId('home-family-card').click();
   await expect(page).toHaveURL(/\/en\/family$/);
 
   await page.goto('/bn/about');
   await expect(page.getByTestId('about-family')).toContainText('পরিবার প্ল্যান');
   await page.goto('/en/about');
-  await expect(page.getByTestId('about-family')).toContainText('not live yet');
+  await expect(page.getByTestId('about-family')).toContainText('Live now');
   await page.getByTestId('about-family').getByRole('link').click();
   await expect(page).toHaveURL(/\/en\/family$/);
 
@@ -98,3 +108,46 @@ test('reachable from the home card, the About page and the More tab', async ({ p
   await page.getByTestId('more-family-link').click();
   await expect(page).toHaveURL(/\/en\/family$/);
 });
+
+test('join page without a relay: "not connected yet", no crash', async ({ page }) => {
+  await page.goto('/en/family/join#k=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&f=AAAAAAAAAAAAAAAAAAAAAA');
+  await expect(page.getByTestId('family-not-connected')).toBeVisible();
+  await expect(page.getByTestId('emergency-button').first()).toBeVisible();
+});
+
+for (const locale of ['en', 'bn'] as const) {
+  test(`${locale}: demo mode runs the whole flow with two simulated phones and no server (360 px)`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 780 });
+    const relay: string[] = [];
+    page.on('request', (r) => r.url().includes('/api/family/') && !r.url().endsWith('/status') && relay.push(r.url()));
+    await setDemoMode(page);
+    await page.goto(`/${locale}/family`);
+    const demo = page.getByTestId('family-demo');
+    const parent = page.getByTestId('demo-parent');
+    const child = page.getByTestId('demo-child');
+    await parent.getByTestId('demo-setup').click();
+    await expect(parent.getByTestId('invite-qr').locator('svg')).toHaveCount(1);
+    await child.getByTestId('demo-join').click();
+    await expect(child.getByTestId('demo-child-pending')).toBeVisible();
+    await parent.getByTestId('demo-approve').click();
+    await expect(child.getByTestId('demo-child-connected')).toBeVisible();
+    await expect(child.getByTestId('checkin-status')).toHaveAttribute('data-status', /waiting|missed/);
+    await parent.getByTestId('demo-checkin').click();
+    await expect(child.getByTestId('checkin-status')).toHaveAttribute('data-status', 'done');
+    await parent.getByTestId('demo-999').click();
+    await expect(child.getByTestId('family-alert')).toHaveAttribute('data-event', 'emergency_999');
+    await expect(child.getByTestId('family-alert-location')).toHaveAttribute('href', /23\.71040?,90\.40740?/);
+    await child.getByTestId('family-alert-seen').click();
+    await parent.getByTestId('demo-low').click();
+    await expect(child.getByTestId('family-alert')).toHaveAttribute('data-event', 'low_sugar');
+    await child.getByTestId('family-alert-seen').click();
+    await parent.getByTestId('demo-remove').click();
+    await expect(parent.getByTestId('demo-rotated')).toBeVisible();
+    await expect(child.getByTestId('demo-child-removed')).toBeVisible();
+    await noHorizontalScroll(page);
+    for (const b of await demo.locator('button').all()) {
+      if (await b.isVisible()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    }
+    expect(relay).toEqual([]); // demo mode never talks to the server
+  });
+}
