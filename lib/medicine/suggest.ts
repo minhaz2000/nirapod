@@ -236,3 +236,22 @@ export function closestName(text: string, index: NameIndex): Suggestion | null {
 
 /** Highest score closestName accepts (2 + one edit, or a phonetic match with one edit). */
 export const CLOSEST_MAX_SCORE = 3.5;
+
+/**
+ * A medicine name written in Bangla script ("নাপা" → Napa, "সেকলো" → Seclo), or null. Whole word only, and only an
+ * exact spelling or exact sound-alike of one of the transliterations (score ≤ 0.75): many ordinary Bangla words sound
+ * like a short brand, so callers also skip common words (see lib/assistant/tools.ts). Names shorter than 4 letters
+ * are never matched from Bangla.
+ */
+export function closestBanglaName(word: string, index: NameIndex): Suggestion | null {
+  if (!hasBangla(word)) return null;
+  const variants = banglaToLatin(word)
+    .map((latin) => ({ key: nameKey(latin), phon: phoneticKey(latin), penalty: 0.25 }))
+    .filter((v) => v.key.replace(/\s/g, '').length >= 4);
+  if (!variants.length) return null;
+  const best = rank(variants, index, false, 1)[0];
+  return best && best.score <= BANGLA_MAX_SCORE && nameKey(best.name).replace(/\s/g, '').length >= 4 ? best : null;
+}
+
+/** Exact transliteration (0.25) or exact sound-alike (0.75) of a Bangla-script word. */
+export const BANGLA_MAX_SCORE = 0.75;

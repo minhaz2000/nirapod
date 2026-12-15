@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
-import { classifyGeminiError, geminiFetch, generateContent, geminiModelId, keyFormat, listGeminiModels } from '@/lib/server/gemini';
+import { classifyGeminiError, geminiFetch, generateContent, generateWithFallback, geminiModelId, keyFormat, listGeminiModels } from '@/lib/server/gemini';
 import { suggestGeminiModels } from '@/lib/server/llm-health';
 
 const googleError = (code: number, status: string, message: string, reason?: string) => ({
@@ -151,5 +151,57 @@ describe('/api/llm/health', () => {
     expect((await GET(req())).status).toBe(403);
     const body = await (await GET(req('?token=t0k'))).json();
     expect(body).toMatchObject({ ok: true, provider: 'gemini', modelListed: true, reply: 'OK', auth: 'header' });
+  });
+});
+
+describe('GEMINI_FALLBACK_MODELS', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const ok = (text: string) => json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text }] } }] });
+  const modelOf = (call: unknown[]) => (call[0] as string).match(/models\/([^:]+):/)![1];
+
+  it('503 then 429 → the next model answers; models are tried in order', async () => {
+    const f = vi
+      .fn()
+      .mockResolvedValueOnce(json(googleError(503, 'UNAVAILABLE', 'The model is overloaded.'), 503))
+      .mockResolvedValueOnce(json(googleError(429, 'RESOURCE_EXHAUSTED', 'Quota exceeded'), 429))
+      .mockResolvedValueOnce(ok('from fb-2'));
+    vi.stubGlobal('fetch', f);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const r = await generateWithFallback({ apiKey: 'k', model: 'main', fallbacks: ['fb-1', 'fb-2', 'fb-3'] }, { contents: [] });
+    expect(r).toMatchObject({ ok: true, model: 'fb-2' });
+    expect(f.mock.calls.map(modelOf)).toEqual(['main', 'fb-1', 'fb-2']);
+  });
+
+  it('all models overloaded → the last failure is returned (the caller then uses its template)', async () => {
+    const f = vi.fn(async () => json(googleError(503, 'UNAVAILABLE', 'overloaded'), 503));
+    vi.stubGlobal('fetch', f);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const r = await generateWithFallback({ apiKey: 'k', model: 'main', fallbacks: ['fb-1'] }, { contents: [] });
+    expect(r).toMatchObject({ ok: false, status: 503, model: 'fb-1' });
+    expect(f).toHaveBeenCalledTimes(2);
+  });
+
+  it('other failures (bad key, unknown model, 500, blocked) are not retried on another model', async () => {
+    for (const [body, status] of [
+      [googleError(400, 'INVALID_ARGUMENT', 'API key not valid', 'API_KEY_INVALID'), 400],
+      [googleError(404, 'NOT_FOUND', 'models/main is not found'), 404],
+      [googleError(500, 'INTERNAL', 'internal'), 500],
+    ] as const) {
+      const f = vi.fn(async () => json(body, status));
+      vi.stubGlobal('fetch', f);
+      expect((await generateWithFallback({ apiKey: 'k', model: 'main', fallbacks: ['fb-1'] }, {})).ok).toBe(false);
+      expect(f).toHaveBeenCalledTimes(1);
+    }
+    const blocked = vi.fn(async () => json({ promptFeedback: { blockReason: 'SAFETY' } }));
+    vi.stubGlobal('fetch', blocked);
+    expect(await generateWithFallback({ apiKey: 'k', model: 'main', fallbacks: ['fb-1'] }, {})).toMatchObject({ ok: false, kind: 'refused' });
+    expect(blocked).toHaveBeenCalledTimes(1);
+  });
+
+  it('no fallbacks → one try, as before', async () => {
+    const f = vi.fn(async () => json(googleError(503, 'UNAVAILABLE', 'overloaded'), 503));
+    vi.stubGlobal('fetch', f);
+    expect(await generateWithFallback({ apiKey: 'k', model: 'main' }, {})).toMatchObject({ ok: false, model: 'main' });
+    expect(f).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useTranslations } from 'next-intl';
 import CameraCapture from '@/components/CameraCapture';
 import Notice from '@/components/Notice';
@@ -57,6 +57,11 @@ export default function ScanPack() {
   const [step, setStep] = useState<Step>({ k: 'idle' });
   const [demo, setDemo] = useState(false);
   const [ai, setAi] = useState(false);
+  /**
+   * The AI-availability answer. A photo picked before it arrives waits for it (as "checking"), so the consent step
+   * is never skipped and nothing is read or uploaded until we know which question to ask.
+   */
+  const aiKnown = useRef<Promise<boolean> | null>(null);
   const [consented, setConsented] = useState<boolean | null>(null); // null = not asked in this scan yet
   const [query, setQuery] = useState('');
   const [reading, setReading] = useState<PackReading | null>(null);
@@ -69,10 +74,13 @@ export default function ScanPack() {
     getSettings()
       .then((s) => setDemo(s.demoMode))
       .catch(() => undefined);
-    fetch('/api/pack/read')
+    // A server that never answers must not block the scan: after 8 s it reads on the phone (never uploads).
+    const known = fetch('/api/pack/read', { signal: AbortSignal.timeout(8_000) })
       .then((r) => r.json())
-      .then((j: { available: boolean }) => setAi(Boolean(j.available)))
-      .catch(() => setAi(false));
+      .then((j: { available: boolean }) => Boolean(j.available))
+      .catch(() => false);
+    aiKnown.current = known;
+    void known.then(setAi);
   }, []);
 
   const fail = (err: unknown) => setStep({ k: 'error', error: err instanceof MedicineApiFailure ? err.kind : 'generic' });
@@ -85,12 +93,14 @@ export default function ScanPack() {
     setStep({ k: 'checking' });
     const report = checkQuality(bitmap);
     if (!report.ok) return setStep({ k: 'quality', bitmap, issues: report.issues, side });
-    proceed(bitmap, side);
+    await proceed(bitmap, side);
   }
 
-  function proceed(bitmap: ImageBitmap, side: Side) {
-    if (ai && consented === null) return setStep({ k: 'consent', bitmap, side });
-    void read(bitmap, side, ai && consented === true);
+  async function proceed(bitmap: ImageBitmap, side: Side) {
+    setStep({ k: 'checking' });
+    const available = aiKnown.current ? await aiKnown.current : ai;
+    if (available && consented === null) return setStep({ k: 'consent', bitmap, side });
+    void read(bitmap, side, available && consented === true);
   }
 
   async function readOnPhone(bitmap: ImageBitmap): Promise<PackReading> {
@@ -309,7 +319,7 @@ export default function ScanPack() {
             </button>
             <button
               type="button"
-              onClick={() => proceed(step.bitmap, step.side)}
+              onClick={() => void proceed(step.bitmap, step.side)}
               className="min-h-12 flex-1 rounded-xl border-2 border-teal-800 px-3 font-bold text-teal-900"
             >
               {t('quality.continue')}

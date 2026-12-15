@@ -147,6 +147,31 @@ export async function generateContent(cfg: GeminiConfig, body: Record<string, un
   return r;
 }
 
+/** Overloaded (503) or rate-limited (429): another model may still answer. Any other failure is not retried. */
+export const isRetryableOnOtherModel = (r: { ok: false; status?: number }) => r.status === 503 || r.status === 429;
+
+/**
+ * generateContent on the main model, then on each fallback model in order while the answer is 503 / 429. Returns the
+ * first success, or the last failure (the caller then uses its template). Each switch is logged (model ids only).
+ */
+export async function generateWithFallback(
+  cfg: GeminiConfig & { fallbacks?: readonly string[] },
+  body: Record<string, unknown>,
+  timeoutMs?: number,
+  op = 'generate',
+): Promise<GeminiResult<GeminiResponse> & { model: string }> {
+  const models = [cfg.model, ...(cfg.fallbacks ?? [])];
+  let last: (GeminiResult<GeminiResponse> & { model: string }) | null = null;
+  for (const [i, model] of models.entries()) {
+    const r = await generateContent({ apiKey: cfg.apiKey, model }, body, timeoutMs);
+    last = { ...r, model };
+    if (r.ok || !isRetryableOnOtherModel(r)) return last;
+    const next = models[i + 1];
+    if (next) console.warn(`[llm] ${op}: ${geminiModelId(model)} answered HTTP ${r.status}; trying ${geminiModelId(next)}`);
+  }
+  return last!;
+}
+
 /** Visible text of a response (thought parts excluded). */
 export const responseText = (r: GeminiResponse) =>
   (r.candidates?.[0]?.content?.parts ?? [])

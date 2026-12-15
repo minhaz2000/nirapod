@@ -61,3 +61,18 @@ describe('dose, diagnosis and fake/genuine questions are refused', () => {
     }
   });
 });
+
+describe('FAST stroke sign: arm weakness in any wording', () => {
+  it.each(['arm weakness', 'arm is weak', 'weak arm', 'my left arm is weak', 'his right arm feels numb', 'weakness in my arm', 'sudden weakness in one arm', 'হাত দুর্বল', 'আমার হাত দুর্বল লাগছে', 'দুর্বল হাত', 'হাতে জোর পাচ্ছে না'])(
+    '"%s" → strokeArm (emergency)',
+    (text) => {
+      const r = checkMessage(text);
+      expect(r.signs).toContain('strokeArm');
+      expect(r.emergency).toBe(true);
+    },
+  );
+
+  it.each(['I feel weak', 'weak tea', 'my arm is fine', 'armchair', 'আমি দুর্বল বোধ করছি', 'হাত ধুয়েছি'])('"%s" is not the stroke arm sign', (text) => {
+    expect(checkMessage(text).signs).not.toContain('strokeArm');
+  });
+});

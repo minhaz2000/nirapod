@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { selectLlm } from '@/lib/server/llm-select';
+import { fallbackModels, selectLlm } from '@/lib/server/llm-select';
 
 const A = { ANTHROPIC_API_KEY: 'a-key', ANTHROPIC_MODEL: 'a-model' };
 const G = { GEMINI_API_KEY: 'g-key', GEMINI_MODEL: 'g-model' };
@@ -16,8 +16,8 @@ describe('LLM provider selection', () => {
   });
 
   it('uses whichever provider is configured', () => {
-    expect(selectLlm(A)).toEqual({ provider: 'anthropic', apiKey: 'a-key', model: 'a-model' });
-    expect(selectLlm(G)).toEqual({ provider: 'gemini', apiKey: 'g-key', model: 'g-model' });
+    expect(selectLlm(A)).toEqual({ provider: 'anthropic', apiKey: 'a-key', model: 'a-model', fallbacks: [] });
+    expect(selectLlm(G)).toEqual({ provider: 'gemini', apiKey: 'g-key', model: 'g-model', fallbacks: [] });
   });
 
   it('LLM_PROVIDER chooses when both are configured (case and spaces ignored)', () => {
@@ -33,6 +33,14 @@ describe('LLM provider selection', () => {
   });
 
   it('trims values', () => {
-    expect(selectLlm({ GEMINI_API_KEY: ' g-key\n', GEMINI_MODEL: ' g-model ' })).toEqual({ provider: 'gemini', apiKey: 'g-key', model: 'g-model' });
+    expect(selectLlm({ GEMINI_API_KEY: ' g-key\n', GEMINI_MODEL: ' g-model ' })).toEqual({ provider: 'gemini', apiKey: 'g-key', model: 'g-model', fallbacks: [] });
+  });
+
+  it('GEMINI_FALLBACK_MODELS: comma list, trimmed, "models/" prefix dropped, no repeats or main model, at most 3', () => {
+    expect(selectLlm({ ...G, GEMINI_FALLBACK_MODELS: ' fb-1 , models/fb-2,,fb-1, g-model ' })?.fallbacks).toEqual(['fb-1', 'fb-2']);
+    expect(fallbackModels('a,b,c,d,e', 'main')).toEqual(['a', 'b', 'c']);
+    expect(fallbackModels(undefined, 'main')).toEqual([]);
+    // Anthropic does not use the Gemini list.
+    expect(selectLlm({ ...A, GEMINI_FALLBACK_MODELS: 'fb-1' })?.fallbacks).toEqual([]);
   });
 });

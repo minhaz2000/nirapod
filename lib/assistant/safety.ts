@@ -14,7 +14,11 @@ type DangerSignId = (typeof DANGER_SIGN_IDS)[number];
 const DANGER_PATTERNS: Array<[DangerSignId, RegExp]> = [
   ['chestPain', /chest\s*(?:pain|tight|pressure)|heart\s*attack|বুকে\s*(?:ব্যথা|চাপ)|বুক\s*ব্যথা|হার্ট\s*অ্যাটাক/i],
   ['strokeFace', /face\s*(?:droop|drooping|is\s*drooping|fell|crooked)|মুখ\s*(?:বেঁকে|বাঁকা|ঝুলে)/i],
-  ['strokeArm', /(?:arm|leg|one\s*side)\s*(?:weak|numb|can'?t\s*move|cannot\s*move)|হাত\s*(?:অবশ|দুর্বল)|এক\s*পাশ\s*অবশ/i],
+  [
+    'strokeArm',
+    // "arm weakness", "arm is weak", "left arm feels numb", "weak arm", "weakness in my arm", "হাত দুর্বল", "দুর্বল হাত".
+    /\b(?:arm|leg|one\s*side)\s*(?:(?:is|feels?|felt|went|has\s*gone|became|becoming|getting|got|suddenly)\s*)*(?:weak|numb|can'?t\s*move|cannot\s*move)|\b(?:weak|numb)(?:ness)?\s*(?:(?:in|on)\s*(?:my|the|his|her|their|one|a)\s*)?(?:(?:left|right)\s*)?(?:arm|leg|side\b)|হাত\s*(?:অবশ|দুর্বল)|(?:দুর্বল|অবশ)\s*হাত|হাতে\s*(?:জোর|শক্তি)\s*(?:নেই|পাচ্ছে\s*না|পাচ্ছেন\s*না|পাচ্ছি\s*না)|এক\s*পাশ\s*অবশ/i,
+  ],
   ['strokeSpeech', /slurred\s*speech|can'?t\s*speak|cannot\s*speak|speech\s*(?:slurred|problem)|কথা\s*(?:জড়িয়ে|বলতে\s*পারছে\s*না|বলতে\s*পারছেন\s*না)/i],
   ['breathing', /can'?t\s*breathe|cannot\s*breathe|difficulty\s*breathing|short(?:ness)?\s*of\s*breath|শ্বাস\s*(?:নিতে\s*কষ্ট|কষ্ট|নিতে\s*পারছে\s*না)/i],
   ['unconscious', /unconscious|not\s*waking|fainted|passed\s*out|collapsed|অজ্ঞান|জ্ঞান\s*নেই|জ্ঞান\s*হারিয়ে/i],
