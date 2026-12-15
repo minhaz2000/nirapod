@@ -20,7 +20,16 @@ export default defineConfig({
   },
   projects: [
     { name: 'mobile-chrome', use: { ...devices['Pixel 5'] }, testIgnore: /\.(ai|family)\.spec\.ts$/ },
-    { name: 'family-relay', use: { ...devices['Pixel 5'], baseURL: `http://localhost:${FAMILY_PORT}` }, testMatch: /\.family\.spec\.ts$/ },
+    {
+      name: 'family-relay',
+      use: {
+        ...devices['Pixel 5'],
+        baseURL: `http://localhost:${FAMILY_PORT}`,
+        // A fake microphone (a test tone) for recording voice reminders; no real device is used.
+        launchOptions: { args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] },
+      },
+      testMatch: /\.family\.spec\.ts$/,
+    },
     { name: 'ai-mocked', use: { ...devices['Pixel 5'], baseURL: `http://localhost:${AI_PORT}` }, testMatch: /\.ai\.spec\.ts$/ },
   ],
   webServer: [

@@ -29,3 +29,9 @@ export const RELAY_RATE_LIMITS = { send: 20, read: 60, manage: 30, join: 10 } as
 
 /** How often an open app checks the relay when push is not available. */
 export const FAMILY_POLL_MS = 10_000;
+
+/** Longest voice reminder a family member can record, in seconds. */
+export const VOICE_MAX_SECONDS = 20;
+
+/** Most voice reminders kept on the parent's phone (the oldest is replaced). */
+export const VOICE_MAX_REMINDERS = 12;

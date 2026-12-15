@@ -326,7 +326,17 @@
       "fromPrescription": "From prescription",
       "manual": "Added by hand",
       "imported": "{count, plural, one {# medicine added to reminders.} other {# medicines added to reminders.}}",
-      "addFromRx": "Add these medicines to my reminders (Diabetes Companion)"
+      "addFromRx": "Add these medicines to my reminders (Diabetes Companion)",
+      "pillsTitle": "Pills in hand",
+      "pillsInput": "Pills in hand now",
+      "perDose": "Pills each time",
+      "pillsSave": "Save count",
+      "pillsSaved": "Saved.",
+      "pillsHint": "Only for counting: each dose you mark as taken lowers the count. It never changes what you take.",
+      "pillsLeft": "{pills} pills left · about {days} days",
+      "pillsLeftNoDays": "{pills} pills left",
+      "pillsLow": "Running low: about {days} days left. Buy the same medicine before it runs out. Confirm with your pharmacist.",
+      "pillsBad": "Enter a number, e.g. 30."
     },
     "care": {
       "remindersTitle": "Reminders",
@@ -907,7 +917,7 @@
       "llmChecking": "Checking which AI service is set up…"
     },
     "familyTitle": "Family Plan",
-    "family": "For children who live away from their parents. Live now: pairing phones, the daily “I'm fine today” check-in and emergency alerts to family, end-to-end encrypted and opt-in. Voice reminders, refill alerts and the other features are still previews.",
+    "family": "For children who live away from their parents. Live now: pairing phones, the daily “I'm fine today” check-in, emergency alerts to family, voice reminders, medicine refill alerts and the monthly summary — end-to-end encrypted and opt-in. Remote setup, plate sharing and the after-visit summary are still previews.",
     "familyLink": "Open the Family Plan",
     "mcpTitle": "Nirapod data for other AI assistants (MCP)",
     "mcp": "Nirapod also offers its checked medicine list, cheaper same-generic brands, duplicate-medicine check, food carbohydrates and expiry check to other AI assistants through a read-only Model Context Protocol server. It shares only public reference data — never your data — and follows the same safety rules.",
@@ -932,7 +942,7 @@
     "title": "Family Plan",
     "premium": "Premium",
     "headline": "Stay close to your parents' health, even from far away.",
-    "intro": "For children who live away from their parents. Live now: pairing phones, the “I'm fine today” check-in and emergency alerts to family. The other features below are still previews.",
+    "intro": "For children who live away from their parents. Live now: pairing phones, the “I'm fine today” check-in, emergency alerts to family, voice reminders, medicine refill alerts and the monthly summary. The other features below are still previews.",
     "featuresTitle": "What the Family Plan does",
     "status": {
       "progress": "In progress",
@@ -947,7 +957,7 @@
       },
       "voice": {
         "title": "Reminders in your own voice",
-        "desc": "The child records “Amma, time for your medicine”, and the reminder plays that voice."
+        "desc": "The child records up to 20 seconds — “Amma, time for your medicine” — and the parent's phone plays that voice at the chosen time every day."
       },
       "remote": {
         "title": "Remote setup and simple mode",
@@ -955,7 +965,7 @@
       },
       "refill": {
         "title": "Medicine refill alerts",
-        "desc": "The app tracks how much medicine is left and alerts the child 5 days before it runs out, with pharmacy ordering paid from abroad."
+        "desc": "The parent enters the pills in hand; each dose marked taken lowers the count. 5 days before they run out, both phones are alerted. Ordering: coming soon."
       },
       "emergency": {
         "title": "Emergency alerts to family",
@@ -970,8 +980,8 @@
         "desc": "When a new prescription is scanned, the child sees what changed (added or removed medicines), with no advice."
       },
       "story": {
-        "title": "Monthly health story",
-        "desc": "A simple monthly summary for the child (doses taken, green plates, low readings), with a short note from a nutritionist."
+        "title": "Monthly summary",
+        "desc": "Made on the parent's phone from its own records — check-ins, average sugar, low readings, doses taken — and shared encrypted. Numbers only."
       }
     },
     "preview": {
@@ -1068,11 +1078,11 @@
     "free": "Skin screening, Medicine Safety and Emergency are free. In the Diabetes Companion, the plate signal, blood sugar entry and low-sugar help stay free after the trial.",
     "homeCard": {
       "title": "Family Plan",
-      "desc": "For children who live away from their parents — pair phones, daily check-in and emergency alerts",
+      "desc": "For children who live away from their parents — pair phones, daily check-in, emergency alerts, voice reminders and refill alerts",
       "badge": "New"
     },
     "moreLink": "Family Plan",
-    "moreDesc": "Help your parents from far away: pair phones, daily check-in and emergency alerts.",
+    "moreDesc": "Help your parents from far away: pair phones, daily check-in, emergency alerts, voice reminders and refill alerts.",
     "openLive": "Use it now",
     "hub": {
       "title": "Your family",
@@ -1086,7 +1096,7 @@
       "childHint": "Open the link or scan the QR code shown on your parent's phone, or type the 6 words.",
       "failed": "Something went wrong. Please check the internet and try again.",
       "forget": "Remove family data from this phone",
-      "premiumLocked": "The daily check-in is part of Premium, which cannot be bought yet. Turn on demo mode in Settings to try it. Emergency alerts to family are always free.",
+      "premiumLocked": "The daily check-in, voice reminders, refill alerts to family and the monthly summary are part of Premium, which cannot be bought yet. Turn on demo mode in Settings to try them. Emergency alerts to family are always free.",
       "emergencyFree": "Emergency alerts to family are free for everyone.",
       "checkinWhere": "Your “I'm fine today” button is on the home screen.",
       "keyChanged": "The family key was changed.",
@@ -1104,7 +1114,7 @@
       },
       "requests": {
         "title": "Waiting for your approval",
-        "body": "Approve only phones you know. An approved phone sees your check-ins and emergency alerts.",
+        "body": "Approve only phones you know. An approved phone sees your check-ins, emergency alerts, refill alerts and monthly summaries, and can send you voice reminders.",
         "unknown": "Unknown phone (it does not have your family invite)",
         "approve": "Approve",
         "reject": "Reject"
@@ -1207,7 +1217,9 @@
       "newDevice": "A phone wants to join your family. Open Family Plan to approve or reject it.",
       "missed": "No check-in from {parent} by {deadline}.",
       "open": "Open",
-      "dismiss": "Dismiss"
+      "dismiss": "Dismiss",
+      "refill": "{parent}'s {brand} is running low.",
+      "refillMine": "{brand} {strength} is running low: about {days} days left."
     },
     "demo": {
       "title": "Demo: two phones on this screen",
@@ -1230,7 +1242,86 @@
       "remove": "Remove {name}'s phone",
       "removedChild": "Removed — this phone can no longer read family items.",
       "keyRotated": "Family key changed and shared with the remaining phones.",
-      "reset": "Start the demo again"
+      "reset": "Start the demo again",
+      "voiceTitle": "Voice reminder",
+      "voiceRecorded": "Voice reminder received from {name}.",
+      "medicine": "Sample medicine: Comet 500 mg · 1+0+1",
+      "pillsStart": "Pills in hand: {pills}",
+      "takeDose": "Mark a dose taken",
+      "summaryShare": "Share this month's summary"
+    },
+    "voice": {
+      "title": "Voice reminders",
+      "memberIntro": "Record a short reminder in your own voice (up to {max} seconds). It plays on {parent}'s phone at the time you choose, every day. It is encrypted on this phone before it is sent.",
+      "time": "Time",
+      "kind": "About",
+      "kinds": {
+        "medicine": "Medicine",
+        "glucose": "Sugar test",
+        "meal": "Meal",
+        "walk": "Walk",
+        "general": "General"
+      },
+      "record": "Record",
+      "stop": "Stop",
+      "recording": "Recording… {time} of {max}",
+      "again": "Record again",
+      "preview": "Your recording ({time})",
+      "send": "Send to {parent}",
+      "sending": "Sending…",
+      "sent": "Sent. It will play on {parent}'s phone at {time}.",
+      "noMic": "Voice recording is not available on this phone, or the microphone was not allowed.",
+      "failed": "Could not send. Check the internet and try again.",
+      "sentTitle": "Voice reminders you sent",
+      "remove": "Remove",
+      "line": "{time} · {kind} · {length}",
+      "parentTitle": "Voice reminders from your family",
+      "parentIntro": "Each one plays at its time every day while Nirapod is open. If the voice cannot play, the normal reminder sound plays instead.",
+      "none": "No voice reminders yet.",
+      "from": "From {name}",
+      "play": "Play",
+      "on": "On",
+      "off": "Off",
+      "delete": "Delete",
+      "due": "Voice reminder from {name}: {kind}",
+      "playedBeep": "The voice could not play here, so the normal reminder sound played.",
+      "tapToPlay": "Tap Play to hear it."
+    },
+    "refill": {
+      "parentTitle": "Medicine refill",
+      "parentIntro": "Enter the pills in hand in My medicines (Diabetes Companion). Each dose you mark as taken lowers the count. When {days} days or fewer are left, this phone and your family's phones are alerted.",
+      "none": "No pill count entered yet.",
+      "openMedicines": "Open my medicines",
+      "left": "{brand} {strength}: about {days} days left",
+      "pills": "{brand} {strength}: {pills} pills left",
+      "order": "Order medicine",
+      "orderSoon": "Coming soon",
+      "orderNote": "Ordering and payment are not available yet.",
+      "parentAlert": "{brand} {strength} is running low: about {days} days left.",
+      "familyTold": "Your family has been told.",
+      "memberTitle": "Medicine running low",
+      "memberAlert": "{parent}'s {brand} {strength}: about {days} days left.",
+      "pharmacist": "Buy the same medicine before it runs out. Confirm with your pharmacist."
+    },
+    "summary": {
+      "title": "Monthly summary",
+      "parentIntro": "Made on this phone from your own records. Only these numbers are shared with your family, encrypted.",
+      "memberTitle": "{parent}'s monthly summary",
+      "noneYet": "No monthly summary yet. {parent} can share one from their phone.",
+      "period": "{from} – {to}",
+      "checkins": "Days with “I'm fine today”",
+      "ofDays": "{n} of {days}",
+      "glucoseAvg": "Average sugar",
+      "glucoseCount": "{n} readings",
+      "noReadings": "No readings",
+      "lows": "Low readings (below {low})",
+      "doses": "Medicine doses marked taken",
+      "noDoses": "No doses scheduled",
+      "doctor": "Show this to your doctor.",
+      "share": "Share with family",
+      "shared": "Shared with your family.",
+      "failed": "Could not share. Check the internet and try again.",
+      "ofTotal": "{n} of {total}"
     }
   },
   "assistant": {

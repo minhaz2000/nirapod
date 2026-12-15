@@ -2,6 +2,11 @@
 
 import { useState, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
+import { needsRefillAlert, refillStatus } from '@/lib/care/refill';
+import { doseTimes } from '@/lib/care/schedule';
+import { b64ToBlob } from '@/lib/family/voice-local';
+import { buildMonthlySummary, monthStart } from '@/lib/family/summary';
+import type { DoseLog, MedicinePlan } from '@/lib/store/db';
 import {
   alertPayload,
   approveDevice,
@@ -14,6 +19,9 @@ import {
   removeDevice,
   sendAlert,
   sendCheckin,
+  sendRefill,
+  sendSummary,
+  sendVoice,
   type AlertEvent,
   type FamilyState,
   type JoinRequest,
@@ -21,12 +29,48 @@ import {
 import { MemoryTransport } from '@/lib/family/transport';
 import CheckinStatusCard from './CheckinStatusCard';
 import FamilyAlertView from './FamilyAlertView';
+import { useGlucoseUnit } from './FamilyExtras';
 import InviteCard from './InviteCard';
+import MonthlySummaryCard from './MonthlySummaryCard';
+import RefillNotices from './RefillNotices';
+import VoiceList, { type VoiceItem } from './VoiceList';
+import VoiceRecorder from './VoiceRecorder';
 
 /** A public point in central Dhaka, used only for the simulated "share my location" in demo mode. */
 const DEMO_LOCATION = { lat: 23.7104, lng: 90.4074 };
 
 const btn = 'min-h-12 w-full rounded-xl px-3 font-bold disabled:opacity-60';
+
+const DAY = 86_400_000;
+
+/** Sample medicine on the simulated parent's phone (12 pills, 2 a day → 6 days; one more dose → 5 days → alert). */
+function demoPlan(now: number): MedicinePlan {
+  return {
+    id: 1,
+    personId: 'me',
+    brand: 'Comet',
+    generic: 'Metformin Hydrochloride',
+    strength: '500 mg',
+    instructions: '1+0+1',
+    times: ['08:00', '21:00'],
+    startDate: monthStart(now),
+    endDate: null,
+    source: 'prescription',
+    active: true,
+    demo: true,
+    pillsLeft: 12,
+    pillsPerDose: 1,
+    refillAlertedAt: null,
+  };
+}
+
+/** Sample month for the simulated summary: a few readings (one low) and most doses marked taken. */
+function demoMonth(now: number, plan: MedicinePlan) {
+  const from = monthStart(now);
+  const readings = [6.8, 7.4, 3.2, 8.1, 6.5].map((mmol, i) => ({ takenAt: Math.min(now - 3_600_000, from + i * 2 * DAY + 9 * 3_600_000), mmol }));
+  const logs: DoseLog[] = doseTimes(plan, from, now).map((dueAt, i) => ({ personId: 'me', medicineId: 1, dueAt, status: i % 7 === 6 ? 'missed' : 'taken', recordedAt: dueAt }));
+  return { readings, logs };
+}
 
 /**
  * Demo mode: the full family flow with two simulated phones in this browser — real encryption, the real relay code
@@ -41,6 +85,11 @@ export default function FamilyDemo() {
   const [childRemoved, setChildRemoved] = useState(false);
   const [rotated, setRotated] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [voices, setVoices] = useState<VoiceItem[]>([]);
+  const [plan, setPlan] = useState<MedicinePlan>(() => demoPlan(Date.now()));
+  const [refillTold, setRefillTold] = useState(false);
+  const unit = useGlucoseUnit();
+  const tv = useTranslations('family');
   const parentName = t('parentName');
   const childName = t('childName');
 
@@ -58,6 +107,41 @@ export default function FamilyDemo() {
     const r = await poll(transport, c);
     if (r.removed) setChildRemoved(true);
     setChild(r.state);
+  }
+
+  async function syncParent(p: FamilyState | null = parent) {
+    if (!p) return;
+    const r = await poll(transport, p);
+    setParent(r.state);
+    if (r.voices.length || r.voiceRemovals.length) {
+      setVoices((list) => {
+        let next = list.filter((v) => !r.voiceRemovals.some((x) => x.rid === v.id));
+        for (const v of r.voices) {
+          const item: VoiceItem = { id: v.rid, fromName: v.fromName, time: v.time, kind: v.kind, seconds: v.seconds, active: true, audio: b64ToBlob(v.audio, v.mime) };
+          next = [item, ...next.filter((x) => x.id !== v.rid)];
+        }
+        return next;
+      });
+    }
+  }
+
+  async function takeDose() {
+    const p = { ...plan, pillsLeft: Math.max(0, (plan.pillsLeft ?? 0) - 1) };
+    if (needsRefillAlert(p)) {
+      await sendRefill(transport, parent!, { brand: p.brand, strength: p.strength, daysLeft: refillStatus(p)!.daysLeft ?? 0, at: Date.now() });
+      p.refillAlertedAt = Date.now();
+      setRefillTold(true);
+      await syncChild();
+    }
+    setPlan(p);
+  }
+
+  async function shareSummary() {
+    const now = Date.now();
+    const { readings, logs } = demoMonth(now, plan);
+    const summary = buildMonthlySummary(now, { checkinDays: parent!.checkinDays ?? [], readings, plans: [plan], logs });
+    setParent(await sendSummary(transport, parent!, summary, now));
+    await syncChild();
   }
 
   const alertFor = async (event: AlertEvent) =>
@@ -125,6 +209,35 @@ export default function FamilyDemo() {
                 {t('low')}
               </button>
               <p className="text-xs text-slate-700">{t('lowNote')}</p>
+              {voices.length > 0 && (
+                <>
+                  <p role="status" className="text-sm font-semibold text-green-800" data-testid="demo-voice-received">
+                    {t('voiceRecorded', { name: childName })}
+                  </p>
+                  <VoiceList
+                    items={voices}
+                    onToggle={(id, active) => setVoices((l) => l.map((v) => (v.id === id ? { ...v, active } : v)))}
+                    onDelete={(id) => setVoices((l) => l.filter((v) => v.id !== id))}
+                  />
+                </>
+              )}
+              <div className="space-y-2 rounded-xl border-2 border-slate-300 bg-white p-2" data-testid="demo-refill">
+                <p className="text-sm font-semibold">{t('medicine')}</p>
+                <p className="text-sm" data-testid="demo-pills" data-pills={plan.pillsLeft ?? 0}>
+                  {tv('refill.left', { brand: plan.brand, strength: plan.strength, days: refillStatus(plan)?.daysLeft ?? 0 })}
+                </p>
+                {refillTold && (
+                  <p role="status" className="text-sm font-semibold text-amber-900" data-testid="demo-refill-parent">
+                    {tv('refill.parentAlert', { brand: plan.brand, strength: plan.strength, days: refillStatus(plan)?.daysLeft ?? 0 })} {tv('refill.familyTold')}
+                  </p>
+                )}
+                <button type="button" disabled={busy || (plan.pillsLeft ?? 0) <= 0} data-testid="demo-take-dose" className={`${btn} border-2 border-teal-800 text-teal-900`} onClick={() => run(takeDose)}>
+                  {t('takeDose')}
+                </button>
+              </div>
+              <button type="button" disabled={busy} data-testid="demo-summary-share" className={`${btn} border-2 border-teal-800 text-teal-900`} onClick={() => run(shareSummary)}>
+                {t('summaryShare')}
+              </button>
               <button
                 type="button"
                 disabled={busy}
@@ -184,6 +297,16 @@ export default function FamilyDemo() {
               ) : (
                 <CheckinStatusCard parentLabel={parentName} lastCheckinAt={child.lastCheckinAt} deadline={child.checkinDeadline} />
               )}
+              <RefillNotices notices={child.refills ?? []} parentLabel={parentName} />
+              {child.summaries?.[0] && <MonthlySummaryCard summary={child.summaries[0]} unit={unit} title={tv('summary.memberTitle', { parent: parentName })} />}
+              <VoiceRecorder
+                parentLabel={parentName}
+                sent={child.sentVoices}
+                onSend={async (v) => {
+                  setChild(await sendVoice(transport, child, v));
+                  await syncParent();
+                }}
+              />
             </div>
           )}
         </Phone>
@@ -199,6 +322,9 @@ export default function FamilyDemo() {
           setRequests([]);
           setChildRemoved(false);
           setRotated(false);
+          setVoices([]);
+          setPlan(demoPlan(Date.now()));
+          setRefillTold(false);
         }}
       >
         {t('reset')}

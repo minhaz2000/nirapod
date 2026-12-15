@@ -7,6 +7,7 @@ import Notice from '@/components/Notice';
 import { adherence, doseTimes, parseFrequency, planFromLine, startOfDay } from '@/lib/care/schedule';
 import type { DoseLog, MedicinePlan } from '@/lib/store/db';
 import { addPlan, doseLogsSince, listPlans, markDose, stopPlan } from '@/lib/store/care';
+import PillsInHand from './PillsInHand';
 
 const DAY = 86_400_000;
 
@@ -120,6 +121,7 @@ export default function MedicinesPanel({ personId, refresh, onChange }: { person
               {a.percent === null ? t('adherenceNone') : t('adherence', { days: 7, taken: a.taken, scheduled: a.scheduled, percent: a.percent })}
             </p>
             <p className="text-xs text-slate-600">{p.source === 'prescription' ? t('fromPrescription') : t('manual')}</p>
+            <PillsInHand key={`${p.id}-${p.pillsLeft ?? ''}`} plan={p} onSaved={load} />
             <button
               type="button"
               onClick={async () => {

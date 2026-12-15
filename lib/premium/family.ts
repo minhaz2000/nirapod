@@ -9,18 +9,18 @@ export type FamilyStatus = 'live' | 'progress' | 'soon';
 
 export const FAMILY_FEATURES = [
   { id: 'checkin', icon: 'check', status: 'live' },
-  { id: 'voice', icon: 'mic', status: 'progress' },
+  { id: 'voice', icon: 'mic', status: 'live' },
   { id: 'remote', icon: 'users', status: 'progress' },
-  { id: 'refill', icon: 'pill', status: 'soon' },
+  { id: 'refill', icon: 'pill', status: 'live' },
   { id: 'emergency', icon: 'ambulance', status: 'live' },
   { id: 'plate', icon: 'plate', status: 'soon' },
   { id: 'visit', icon: 'doc', status: 'soon' },
-  { id: 'story', icon: 'chart', status: 'soon' },
+  { id: 'story', icon: 'chart', status: 'live' },
 ] as const satisfies ReadonlyArray<{ id: string; icon: IconName; status: FamilyStatus }>;
 
 export type FamilyFeatureId = (typeof FAMILY_FEATURES)[number]['id'];
 
-/** Live now: pairing, "I'm fine today" check-in and emergency alerts to family. */
+/** Live now: pairing, "I'm fine today" check-in, emergency alerts, voice reminders, refill alerts, monthly summary. */
 export const FAMILY_PLAN_LIVE = true;
 
 /** Free for everyone, Premium or not (rule 11: emergency is never behind a paywall). */
