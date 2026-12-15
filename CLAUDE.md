@@ -59,7 +59,7 @@ tests/                     vitest + playwright
 6. **Low blood sugar first.** A glucose reading below 3.9 mmol/L (70 mg/dL) shows emergency guidance (take something sweet now, call 999 if needed) and never suggests reducing food.
 7. **Handwriting must be confirmed.** Anything read from a handwritten prescription is shown to the user to confirm or edit before it is used.
 8. **The LLM only rephrases verified facts.** `/api/explain` receives structured results from the database and rules. Its system prompt forbids adding medical facts, and its output is checked: any medicine name, dose or number not present in the input causes a fallback to the template explanation.
-9. **Privacy.** Skin photos never leave the device. Run `lib/privacy/redact.ts` before every server call. Nothing is stored on the server.
+9. **Privacy.** Skin photos never leave the device. Run `lib/privacy/redact.ts` before every server call. Nothing is stored on the server, except for the Family Plan: Family Plan is opt-in. Shared items are encrypted on the phone with a family key that the server never sees. The server holds only ciphertext, deleted after 7 days or once every paired device has received it. Skin photos are never shared. Telegram alerts (opt-in, separate switch) are the only plain-text exception and contain only the fields listed in the alert section.
 10. **Cheaper alternatives** must match generic name, strength and dosage form exactly, and always show "Confirm with your pharmacist".
 11. **Emergency is always free, one tap away on every screen, and never behind a paywall.**
 12. **Clinical thresholds live in `config/`**, never inline, and are marked for clinician review.

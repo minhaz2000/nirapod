@@ -16,8 +16,12 @@ export async function updateSettings(patch: Partial<Omit<Settings, 'id'>>): Prom
   return next;
 }
 
-/** "Delete all my data": wipes the whole IndexedDB database. */
+/** "Delete all my data": removes this device's Family Plan records on the relay, then wipes the whole IndexedDB database. */
 export async function deleteAllData(): Promise<void> {
+  if (typeof window !== 'undefined') {
+    const { leaveAndForget } = await import('@/lib/family/local');
+    await leaveAndForget().catch(() => undefined);
+  }
   const db = getDb();
   await db.delete();
   await db.open();

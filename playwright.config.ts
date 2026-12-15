@@ -1,9 +1,14 @@
 import { defineConfig, devices } from '@playwright/test';
+import * as webpush from 'web-push';
 
 const PORT = Number(process.env.PORT ?? 3100);
 /** Second app server with Gemini "configured" against a local mock (tests/e2e/mock-gemini.mjs). */
 const AI_PORT = Number(process.env.AI_PORT ?? 3101);
 const MOCK_PORT = 3199;
+/** Third app server with the Family Plan relay "connected" to an in-memory store (no Redis; never on Vercel). */
+const FAMILY_PORT = Number(process.env.FAMILY_PORT ?? 3102);
+/** Throwaway VAPID keys for the test server only (generated per run; nothing is sent to a push service). */
+const TEST_VAPID = webpush.generateVAPIDKeys();
 
 export default defineConfig({
   testDir: './tests/e2e',
@@ -14,7 +19,8 @@ export default defineConfig({
     trace: 'off',
   },
   projects: [
-    { name: 'mobile-chrome', use: { ...devices['Pixel 5'] }, testIgnore: /\.ai\.spec\.ts$/ },
+    { name: 'mobile-chrome', use: { ...devices['Pixel 5'] }, testIgnore: /\.(ai|family)\.spec\.ts$/ },
+    { name: 'family-relay', use: { ...devices['Pixel 5'], baseURL: `http://localhost:${FAMILY_PORT}` }, testMatch: /\.family\.spec\.ts$/ },
     { name: 'ai-mocked', use: { ...devices['Pixel 5'], baseURL: `http://localhost:${AI_PORT}` }, testMatch: /\.ai\.spec\.ts$/ },
   ],
   webServer: [
@@ -39,6 +45,18 @@ export default defineConfig({
         GEMINI_API_KEY: 'test-key',
         GEMINI_MODEL: 'mock-flash',
         LLM_TEST_GEMINI_BASE_URL: `http://localhost:${MOCK_PORT}/v1beta`,
+      },
+      reuseExistingServer: !process.env.CI,
+      timeout: 120_000,
+    },
+    {
+      command: `npx next start -p ${FAMILY_PORT}`,
+      url: `http://localhost:${FAMILY_PORT}/bn`,
+      env: {
+        FAMILY_RELAY_MEMORY_FOR_TESTS: '1',
+        VAPID_PUBLIC_KEY: TEST_VAPID.publicKey,
+        VAPID_PRIVATE_KEY: TEST_VAPID.privateKey,
+        VAPID_SUBJECT: 'mailto:test@example.invalid',
       },
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,

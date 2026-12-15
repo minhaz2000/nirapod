@@ -2,16 +2,18 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import Icon from '@/components/Icon';
-import { FAMILY_FEATURES, type FamilyFeatureId } from '@/lib/premium/family';
+import Icon, { type IconName } from '@/components/Icon';
+import { FAMILY_FEATURES, type FamilyFeatureId, type FamilyStatus } from '@/lib/premium/family';
+import FamilyHub from './FamilyHub';
 import FamilyPreview from './FamilyPreviews';
 
 const BADGE = {
+  live: 'bg-green-100 text-green-950 border-green-700',
   progress: 'bg-sky-100 text-sky-950 border-sky-700',
   soon: 'bg-slate-100 text-slate-800 border-slate-500',
 } as const;
 
-/** Family Plan preview (Premium idea). UI only: no server, no sync, no payment, no sign-ups. */
+/** Family Plan: the live features (pairing, check-in, emergency alerts) at the top; the rest are still previews. */
 export default function FamilyPlan() {
   const t = useTranslations('family');
   const [open, setOpen] = useState<FamilyFeatureId | null>(null);
@@ -44,33 +46,36 @@ export default function FamilyPlan() {
         <p className="text-teal-50">{t('intro')}</p>
       </section>
 
+      <FamilyHub />
+
       <section className="space-y-3">
         <h2 className="text-lg font-bold">{t('featuresTitle')}</h2>
         <ul className="grid grid-cols-1 gap-3 min-[560px]:grid-cols-2">
           {FAMILY_FEATURES.map((f) => (
             <li key={f.id}>
-              <button
-                type="button"
-                data-testid={`family-card-${f.id}`}
-                data-status={f.status}
-                onClick={(e) => {
-                  openerRef.current = e.currentTarget;
-                  setOpen(f.id);
-                }}
-                className="flex h-full min-h-28 w-full flex-col gap-2 rounded-2xl bg-white p-4 text-left shadow-sm hover:shadow-md focus-visible:outline-4 focus-visible:outline-teal-800"
-              >
-                <span className="flex w-full items-start justify-between gap-2">
-                  <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-900">
-                    <Icon name={f.icon} size={26} />
-                  </span>
-                  <span className={`rounded-full border px-3 py-1 text-xs font-bold ${BADGE[f.status]}`} data-testid="family-status">
-                    {t(`status.${f.status}`)}
-                  </span>
-                </span>
-                <span className="font-bold">{t(`features.${f.id}.title`)}</span>
-                <span className="text-sm text-slate-700">{t(`features.${f.id}.desc`)}</span>
-                <span className="mt-auto text-sm font-semibold text-teal-800 underline underline-offset-4">{t('open')}</span>
-              </button>
+              {f.status === 'live' ? (
+                <a
+                  href="#family-hub"
+                  data-testid={`family-card-${f.id}`}
+                  data-status={f.status}
+                  className="flex h-full min-h-28 w-full flex-col gap-2 rounded-2xl border-2 border-green-700 bg-white p-4 text-left shadow-sm hover:shadow-md focus-visible:outline-4 focus-visible:outline-teal-800"
+                >
+                  <CardBody id={f.id} icon={f.icon} status={f.status} cta={t('openLive')} />
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  data-testid={`family-card-${f.id}`}
+                  data-status={f.status}
+                  onClick={(e) => {
+                    openerRef.current = e.currentTarget;
+                    setOpen(f.id);
+                  }}
+                  className="flex h-full min-h-28 w-full flex-col gap-2 rounded-2xl bg-white p-4 text-left shadow-sm hover:shadow-md focus-visible:outline-4 focus-visible:outline-teal-800"
+                >
+                  <CardBody id={f.id} icon={f.icon} status={f.status} cta={t('open')} />
+                </button>
+              )}
             </li>
           ))}
         </ul>
@@ -127,5 +132,24 @@ export default function FamilyPlan() {
         </div>
       )}
     </div>
+  );
+}
+
+function CardBody({ id, icon, status, cta }: { id: FamilyFeatureId; icon: IconName; status: FamilyStatus; cta: string }) {
+  const t = useTranslations('family');
+  return (
+    <>
+      <span className="flex w-full items-start justify-between gap-2">
+        <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-900">
+          <Icon name={icon} size={26} />
+        </span>
+        <span className={`rounded-full border px-3 py-1 text-xs font-bold ${BADGE[status]}`} data-testid="family-status">
+          {t(`status.${status}`)}
+        </span>
+      </span>
+      <span className="font-bold">{t(`features.${id}.title`)}</span>
+      <span className="text-sm text-slate-700">{t(`features.${id}.desc`)}</span>
+      <span className="mt-auto text-sm font-semibold text-teal-800 underline underline-offset-4">{cta}</span>
+    </>
   );
 }
