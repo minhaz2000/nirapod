@@ -1,0 +1,186 @@
+{
+  "name": "Nirapod — Telegram alert",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "nirapod-alert",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "id": "webhook",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "nirapod-alert"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Nirapod → Telegram alert: verify the signature, refuse old requests, build one message per chat.\n// Paste the same secret you set as N8N_WEBHOOK_SECRET on Vercel. Never commit the real secret.\nconst SECRET = 'REPLACE_WITH_N8N_WEBHOOK_SECRET';\nconst MAX_AGE_SECONDS = 300;\nconst crypto = require('crypto');\n\nconst item = $input.first();\nconst headers = item.json.headers || {};\nconst ts = String(headers['x-nirapod-timestamp'] || '');\nconst sig = String(headers['x-nirapod-signature'] || '').toLowerCase();\nlet raw = '';\ntry {\n  raw = (await this.helpers.getBinaryDataBuffer(0, 'data')).toString('utf8');\n} catch (e) {\n  raw = item.json.body ? JSON.stringify(item.json.body) : '';\n}\nconst fail = (reason) => [{ json: { valid: false, reason } }];\n\nif (SECRET.startsWith('REPLACE_')) return fail('secret_not_set');\nif (!/^\\d{9,12}$/.test(ts) || !/^[0-9a-f]{64}$/.test(sig) || !raw) return fail('missing');\nif (Math.abs(Date.now() / 1000 - Number(ts)) > MAX_AGE_SECONDS) return fail('stale');\nconst expected = crypto.createHmac('sha256', SECRET).update(ts + '.' + raw).digest('hex');\nif (!crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(sig))) return fail('bad_signature');\n\nlet a;\ntry {\n  a = JSON.parse(raw);\n} catch (e) {\n  return fail('bad_json');\n}\nif (!['low_sugar', 'emergency_999'].includes(a.event)) return fail('bad_event');\nif (!Array.isArray(a.chatIds) || a.chatIds.length < 1 || a.chatIds.length > 3) return fail('bad_chats');\nconst lang = a.locale === 'en' ? 'en' : 'bn';\nconst name = String(a.displayName || 'Nirapod').slice(0, 40);\nconst when = new Date(a.time);\nconst time = isNaN(when.getTime())\n  ? ''\n  : when.toLocaleString(lang === 'en' ? 'en-GB' : 'bn-BD', { timeZone: 'Asia/Dhaka', hour: 'numeric', minute: '2-digit', day: 'numeric', month: 'short' });\n\nconst TEXT = {\n  bn: {\n    low_sugar: `⚠️ Nirapod: ${name} ${time}-এ রক্তে শর্করার একটি কম রিডিং সংরক্ষণ করেছেন। ফোন করে খোঁজ নিন।`,\n    emergency_999: `⚠️ Nirapod: ${name} ${time}-এ ৯৯৯-এ কল বোতাম চেপেছেন। এখনই খোঁজ নিন।`,\n    note: 'এই বার্তা কী সমস্যা হয়েছে তা বলে না। জরুরি হলে ৯৯৯-এ কল করুন।',\n    map: 'অবস্থান',\n  },\n  en: {\n    low_sugar: `⚠️ Nirapod: ${name} saved a low blood sugar reading at ${time}. Please call and check on them.`,\n    emergency_999: `⚠️ Nirapod: ${name} tapped Call 999 at ${time}. Please check on them now.`,\n    note: 'This message does not say what is wrong. In an emergency, call 999.',\n    map: 'Location',\n  },\n}[lang];\n\nlet text = TEXT[a.event] + '\\n' + TEXT.note;\nif (typeof a.locationUrl === 'string' && /^https:\\/\\/www\\.google\\.com\\/maps\\?q=-?[\\d.]+,-?[\\d.]+$/.test(a.locationUrl)) {\n  text += `\\n📍 ${TEXT.map}: ${a.locationUrl}`;\n}\nreturn a.chatIds.filter((c) => /^-?\\d{1,20}$/.test(String(c))).map((chatId) => ({ json: { valid: true, chatId: String(chatId), text } }));\n"
+      },
+      "id": "verify-and-build-messages",
+      "name": "Verify and build messages",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "cond-1",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "valid?",
+      "name": "Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chatId }}",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true
+        }
+      },
+      "id": "send-to-telegram",
+      "name": "Send to Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        660,
+        -100
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Nirapod Telegram bot"
+        }
+      },
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"ok\": true } }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "respond-ok",
+      "name": "Respond OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"ok\": false, \"reason\": $json.reason } }}",
+        "options": {
+          "responseCode": 401
+        }
+      },
+      "id": "respond-refused",
+      "name": "Respond refused",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        120
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Verify and build messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify and build messages": {
+      "main": [
+        [
+          {
+            "node": "Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid?": {
+      "main": [
+        [
+          {
+            "node": "Send to Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond refused",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send to Telegram": {
+      "main": [
+        [
+          {
+            "node": "Respond OK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

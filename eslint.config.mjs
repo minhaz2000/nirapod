@@ -11,6 +11,8 @@ export default defineConfig([
     'build/**',
     'next-env.d.ts',
     'public/sw.js',
+    // n8n Code node scripts: they run inside n8n (top-level await/return, require('crypto')), tested in telegram.test.ts.
+    'n8n/code/**',
     'public/tesseract/**',
     'public/ort/**',
     'data/**',

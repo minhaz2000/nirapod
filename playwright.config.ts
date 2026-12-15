@@ -9,6 +9,9 @@ const MOCK_PORT = 3199;
 const FAMILY_PORT = Number(process.env.FAMILY_PORT ?? 3102);
 /** Throwaway VAPID keys for the test server only (generated per run; nothing is sent to a push service). */
 const TEST_VAPID = webpush.generateVAPIDKeys();
+/** Stand-in for the n8n Telegram webhook (tests/e2e/mock-n8n.mjs); the secret is a throwaway test value. */
+const MOCK_N8N_PORT = 3198;
+const TEST_N8N_SECRET = 'e2e-only-secret-not-used-anywhere-else';
 
 export default defineConfig({
   testDir: './tests/e2e',
@@ -59,6 +62,13 @@ export default defineConfig({
       timeout: 120_000,
     },
     {
+      command: 'node tests/e2e/mock-n8n.mjs',
+      url: `http://localhost:${MOCK_N8N_PORT}/health`,
+      env: { MOCK_N8N_PORT: String(MOCK_N8N_PORT), MOCK_N8N_SECRET: TEST_N8N_SECRET },
+      reuseExistingServer: !process.env.CI,
+      timeout: 30_000,
+    },
+    {
       command: `npx next start -p ${FAMILY_PORT}`,
       url: `http://localhost:${FAMILY_PORT}/bn`,
       env: {
@@ -66,6 +76,9 @@ export default defineConfig({
         VAPID_PUBLIC_KEY: TEST_VAPID.publicKey,
         VAPID_PRIVATE_KEY: TEST_VAPID.privateKey,
         VAPID_SUBJECT: 'mailto:test@example.invalid',
+        N8N_WEBHOOK_URL: `http://localhost:${MOCK_N8N_PORT}/webhook/nirapod-alert`,
+        N8N_WEBHOOK_SECRET: TEST_N8N_SECRET,
+        TELEGRAM_BOT_USERNAME: 'nirapod_test_bot',
       },
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,

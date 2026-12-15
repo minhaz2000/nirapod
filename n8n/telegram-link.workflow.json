@@ -1,0 +1,221 @@
+{
+  "name": "Nirapod — Telegram link",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "id": "telegram-trigger",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Nirapod Telegram bot"
+        }
+      },
+      "webhookId": "nirapod-telegram-link"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Telegram → Nirapod: read /start <code> or /stop, and sign the request to Nirapod's link route.\n// Paste the same secret you set as N8N_WEBHOOK_SECRET on Vercel. Never commit the real secret.\nconst SECRET = 'REPLACE_WITH_N8N_WEBHOOK_SECRET';\nconst crypto = require('crypto');\n\nconst msg = $input.first().json.message || {};\nconst chatId = String((msg.chat && msg.chat.id) || '');\nconst text = String(msg.text || '').trim();\nconst firstName = String((msg.from && msg.from.first_name) || '').slice(0, 40);\nif (!/^-?\\d{1,20}$/.test(chatId)) return [];\n\nconst start = /^\\/start(?:@\\w+)?\\s+([A-Za-z0-9_-]{22})$/.exec(text);\nif (start && !SECRET.startsWith('REPLACE_')) {\n  const body = JSON.stringify({ code: start[1], chatId, firstName });\n  const ts = String(Math.floor(Date.now() / 1000));\n  const sig = crypto.createHmac('sha256', SECRET).update(ts + '.' + body).digest('hex');\n  return [{ json: { mode: 'link', chatId, body, ts, sig } }];\n}\nif (/^\\/stop(?:@\\w+)?$/.test(text)) return [{ json: { mode: 'stop', chatId } }];\nreturn [{ json: { mode: 'help', chatId } }];\n"
+      },
+      "id": "parse-command",
+      "name": "Parse command",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "cond-1",
+              "leftValue": "={{ $json.mode === \"link\" }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "is-link?",
+      "name": "Is link?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://YOUR-NIRAPOD-APP.vercel.app/api/family/telegram/link",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Nirapod-Timestamp",
+              "value": "={{ $json.ts }}"
+            },
+            {
+              "name": "X-Nirapod-Signature",
+              "value": "={{ $json.sig }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.body }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "link-in-nirapod",
+      "name": "Link in Nirapod",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Reply after Nirapod's link route answered (or for /stop and anything else).\nconst out = [];\nfor (const item of $input.all()) {\n  const j = item.json;\n  let chatId = j.chatId;\n  let text;\n  if (j.mode === 'stop') {\n    text =\n      'ঠিক আছে। Nirapod সতর্কবার্তা পুরোপুরি বন্ধ করতে এই বটটি Block করুন (Telegram আর কোনো বার্তা পৌঁছাবে না), আর যিনি আপনাকে যুক্ত করেছেন তাঁকে Nirapod থেকে আপনাকে সরাতে বলুন।\\n' +\n      'OK. To stop Nirapod alerts completely, block this bot (Telegram will not deliver any more messages), and ask the person who added you to remove you in Nirapod.';\n  } else if (j.mode === 'help') {\n    text =\n      'এই বট শুধু Nirapod-এর সতর্কবার্তা পাঠায়। যুক্ত হতে পরিবারের সদস্যের ফোনে দেখানো লিংকটি খুলুন।\\n' +\n      'This bot only sends Nirapod alerts. To join, open the link shown on your family member\\'s phone.';\n  } else {\n    // HTTP Request node output (full response): { statusCode, body }\n    chatId = $('Parse command').first().json.chatId;\n    const ok = j.statusCode === 200 && j.body && j.body.ok;\n    const name = ok ? String(j.body.displayName || 'Nirapod').slice(0, 40) : '';\n    if (ok && j.body.locale === 'en') text = `You will now get ${name}'s Nirapod alerts.\\nআপনি এখন ${name}-এর Nirapod সতর্কবার্তা পাবেন।`;\n    else if (ok) text = `আপনি এখন ${name}-এর Nirapod সতর্কবার্তা পাবেন।\\nYou will now get ${name}'s Nirapod alerts.`;\n    else\n      text =\n        'এই লিংকটি আর কাজ করছে না (একবারই, ১০ মিনিট চলে)। নতুন লিংক চেয়ে নিন।\\n' +\n        'This link no longer works (it works once, for 10 minutes). Ask for a new one.';\n  }\n  out.push({ json: { chatId: String(chatId), text } });\n}\nreturn out;\n"
+      },
+      "id": "build-reply",
+      "name": "Build reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chatId }}",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "reply",
+      "name": "Reply",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1100,
+        0
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Nirapod Telegram bot"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Parse command",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse command": {
+      "main": [
+        [
+          {
+            "node": "Is link?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is link?": {
+      "main": [
+        [
+          {
+            "node": "Link in Nirapod",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Link in Nirapod": {
+      "main": [
+        [
+          {
+            "node": "Build reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build reply": {
+      "main": [
+        [
+          {
+            "node": "Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

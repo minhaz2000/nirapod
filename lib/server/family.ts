@@ -63,17 +63,35 @@ class UpstashStore implements RelayStore {
 
 const g = globalThis as unknown as { __nirapodFamilyMemory?: MemoryStore };
 
+let store: RelayStore | null | undefined;
+
+/** Upstash Redis (or the in-memory test store), or null. Shared by the relay and the Telegram link codes. */
+export function getFamilyStore(): RelayStore | null {
+  if (store !== undefined) return store;
+  const env = redisEnv();
+  if (env) store = new UpstashStore(new Redis({ url: env.url, token: env.token, automaticDeserialization: false }));
+  else if (memoryAllowed()) store = g.__nirapodFamilyMemory ??= new MemoryStore();
+  else store = null;
+  return store;
+}
+
+/** Telegram alert via n8n: all three variables are needed (and Redis for link codes and rate limits). */
+export function telegramEnv(): { webhookUrl: string; secret: string; bot: string } | null {
+  const webhookUrl = process.env.N8N_WEBHOOK_URL;
+  const secret = process.env.N8N_WEBHOOK_SECRET;
+  const bot = process.env.TELEGRAM_BOT_USERNAME?.replace(/^@/, '');
+  if (!webhookUrl || !secret || !bot || !/^https?:\/\//.test(webhookUrl) || !/^[A-Za-z0-9_]{5,32}$/.test(bot)) return null;
+  return { webhookUrl, secret, bot };
+}
+
 let relay: FamilyRelay | null | undefined;
 
 /** The relay, or null when family sharing is not connected (Redis or VAPID missing). */
 export function getRelay(): FamilyRelay | null {
   if (relay !== undefined) return relay;
   if (!vapidEnv()) return (relay = null);
-  const env = redisEnv();
-  if (env) relay = new FamilyRelay(new UpstashStore(new Redis({ url: env.url, token: env.token, automaticDeserialization: false })));
-  else if (memoryAllowed()) relay = new FamilyRelay((g.__nirapodFamilyMemory ??= new MemoryStore()));
-  else relay = null;
-  return relay;
+  const s = getFamilyStore();
+  return (relay = s ? new FamilyRelay(s) : null);
 }
 
 export const familyConnected = () => getRelay() !== null;

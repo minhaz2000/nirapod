@@ -157,6 +157,19 @@ export interface VoiceReminder {
   active: boolean;
 }
 
+/** Telegram alert (opt-in, plain text through n8n and Telegram) — settings and linked chats, on this phone only. */
+export interface TelegramSettings {
+  id: 'telegram';
+  /** "Also alert on Telegram": off until the user turns it on. */
+  enabled: boolean;
+  /** Name shown in the message, as the user typed it (redacted again on the server). */
+  displayName: string;
+  /** Random id for rate limiting on the server (not linked to the person). */
+  deviceKey: string;
+  shareLocation: boolean;
+  contacts: Array<{ chatId: string; firstName: string; linkedAt: number }>;
+}
+
 /** One message of the Nirapod Assistant chat, kept only on this phone (no photos are stored). */
 export interface ChatMessage {
   id?: number;
@@ -186,6 +199,7 @@ export class NirapodDB extends Dexie {
   chat!: EntityTable<ChatMessage, 'id'>;
   family!: EntityTable<import('@/lib/family/client').FamilyState, 'id'>;
   voices!: EntityTable<VoiceReminder, 'id'>;
+  telegram!: EntityTable<TelegramSettings, 'id'>;
 
   constructor(name = 'nirapod') {
     super(name);
@@ -226,6 +240,8 @@ export class NirapodDB extends Dexie {
     this.version(4).stores({ family: 'id' });
     // Version 5: Family Plan voice reminders received on the parent's phone (audio stays on this phone).
     this.version(5).stores({ voices: 'id, from' });
+    // Version 6: Telegram alert settings and linked chat ids (on this phone only).
+    this.version(6).stores({ telegram: 'id' });
   }
 }
 

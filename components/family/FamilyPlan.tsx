@@ -6,6 +6,7 @@ import Icon, { type IconName } from '@/components/Icon';
 import { FAMILY_FEATURES, type FamilyFeatureId, type FamilyStatus } from '@/lib/premium/family';
 import FamilyHub from './FamilyHub';
 import FamilyPreview from './FamilyPreviews';
+import TelegramAlertCard from './TelegramAlertCard';
 
 const BADGE = {
   live: 'bg-green-100 text-green-950 border-green-700',
@@ -47,6 +48,7 @@ export default function FamilyPlan() {
       </section>
 
       <FamilyHub />
+      <TelegramAlertCard />
 
       <section className="space-y-3">
         <h2 className="text-lg font-bold">{t('featuresTitle')}</h2>

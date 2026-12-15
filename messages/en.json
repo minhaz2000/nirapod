@@ -942,7 +942,7 @@
     "title": "Family Plan",
     "premium": "Premium",
     "headline": "Stay close to your parents' health, even from far away.",
-    "intro": "For children who live away from their parents. Live now: pairing phones, the “I'm fine today” check-in, emergency alerts to family, voice reminders, medicine refill alerts and the monthly summary. The other features below are still previews.",
+    "intro": "For children who live away from their parents. Live now: pairing phones, the “I'm fine today” check-in, emergency alerts to family (also on Telegram, if you turn it on), voice reminders, medicine refill alerts and the monthly summary. The other features below are still previews.",
     "featuresTitle": "What the Family Plan does",
     "status": {
       "progress": "In progress",
@@ -969,7 +969,7 @@
       },
       "emergency": {
         "title": "Emergency alerts to family",
-        "desc": "When the parent calls 999 or has low sugar, family members get an instant alert with location and nearby hospitals."
+        "desc": "When the parent calls 999 or has low sugar, family members get an instant alert with location and nearby hospitals — and, if the parent turns it on, a Telegram message too."
       },
       "plate": {
         "title": "Plate sharing with encouragement",
@@ -1322,6 +1322,44 @@
       "shared": "Shared with your family.",
       "failed": "Could not share. Check the internet and try again.",
       "ofTotal": "{n} of {total}"
+    },
+    "telegram": {
+      "title": "Telegram alert",
+      "notConnected": "Telegram alert not connected",
+      "notConnectedHint": "Telegram alerts are not set up on this server yet. Emergency alerts inside Nirapod are unaffected.",
+      "switch": "Also alert on Telegram",
+      "switchHint": "Off unless you turn it on. When you tap Call 999 or save a low sugar reading, up to {max} family members also get a Telegram message.",
+      "warning": "This message is NOT end-to-end encrypted by Nirapod. It passes through n8n and Telegram in plain text.",
+      "fieldsTitle": "The message contains only:",
+      "fields": "what happened (999 tap or low sugar), the name below, the time, and a map link if you turn location on. Never your sugar value, medicines or any diagnosis.",
+      "name": "Your name in the message",
+      "namePlaceholder": "e.g. Amma",
+      "nameHint": "Phone numbers and ID numbers are removed.",
+      "location": "Add a map link of my location",
+      "locationHint": "Off unless you turn it on.",
+      "save": "Save",
+      "saved": "Saved.",
+      "contacts": "Family members on Telegram ({n} of {max})",
+      "none": "No one linked yet.",
+      "remove": "Remove",
+      "removeHint": "Removing deletes them from this phone. They can also send /stop to the bot or block it.",
+      "add": "Add a family member on Telegram",
+      "needName": "Type your name first.",
+      "linkTitle": "Ask them to open this link on their phone and press Start",
+      "linkHint": "The link works once, for 10 minutes. Telegram only messages people who pressed Start.",
+      "copy": "Copy link",
+      "copied": "Link copied",
+      "qrAlt": "QR code to open the Nirapod bot in Telegram",
+      "waiting": "Waiting for them to press Start…",
+      "linked": "{name} will now get your Telegram alerts.",
+      "expired": "The link expired. Make a new one.",
+      "failed": "Something went wrong. Check the internet and try again.",
+      "full": "The most people allowed ({max}) are already linked.",
+      "sms": "SMS alert",
+      "smsSoon": "শিগগিরই আসছে / Coming soon",
+      "smsHint": "SMS alerts are planned. No SMS is sent today.",
+      "free": "Telegram alerts are part of emergency alerts: free for everyone.",
+      "open": "Open in Telegram"
     }
   },
   "assistant": {
