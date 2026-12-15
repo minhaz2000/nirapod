@@ -129,13 +129,15 @@ test('lab report from the gallery: values with ranges, read on the phone', async
 test('skin photo from the gallery stays on the device', async ({ page }) => {
   const posts: string[] = [];
   page.on('request', (r) => {
-    if (r.method() !== 'GET') posts.push(r.url());
+    // HEAD = the model-size check (no body); anything that could carry the photo is caught.
+    if (!['GET', 'HEAD'].includes(r.method())) posts.push(r.url());
   });
   await page.goto('/en/skin');
-  await page.getByTestId('gallery-input').setInputFiles('public/samples/plate-2.jpg');
-  await expect(page.getByRole('status').filter({ hasText: 'plate-2.jpg' })).toBeVisible();
   await page.getByTestId('gallery-input').setInputFiles('tests/fixtures/photo.heic');
   await expect(page.getByTestId('photo-error')).toHaveAttribute('data-kind', 'unsupported');
+  await page.getByTestId('gallery-input').setInputFiles('public/samples/plate-2.jpg');
+  // The photo is decoded on the phone and goes straight to the quality check / screening.
+  await expect(page.getByTestId('skin-screening')).toHaveAttribute('data-step', /quality|result/);
   expect(posts).toEqual([]);
 });
 
@@ -148,13 +150,16 @@ test('desktop: drop and paste an image onto the photo area', async ({ page }) =>
     dt.items.add(new File([new Uint8Array(b)], 'dropped.jpg', { type: 'image/jpeg' }));
     return dt;
   }, bytes);
+  const step = page.getByTestId('skin-screening');
   await zone.dispatchEvent('drop', { dataTransfer });
-  await expect(page.getByRole('status').filter({ hasText: 'dropped.jpg' })).toBeVisible();
+  await expect(step).toHaveAttribute('data-step', /quality|result/);
+  await page.getByTestId(/^(skin-another|quality-retake)$/).first().click();
+  await expect(step).toHaveAttribute('data-step', 'idle');
 
-  await zone.evaluate((el, b) => {
+  await page.getByTestId('photo-drop').evaluate((el, b) => {
     const dt = new DataTransfer();
     dt.items.add(new File([new Uint8Array(b)], 'pasted.jpg', { type: 'image/jpeg' }));
     el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
   }, bytes);
-  await expect(page.getByRole('status').filter({ hasText: 'pasted.jpg' })).toBeVisible();
+  await expect(step).toHaveAttribute('data-step', /quality|result/);
 });

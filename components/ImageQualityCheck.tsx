@@ -20,7 +20,7 @@ export default function ImageQualityCheck({ issues, onRetake, onContinue, namesp
         </ul>
       </Notice>
       <div className="grid grid-cols-1 gap-2 min-[400px]:grid-cols-2">
-        <button type="button" onClick={onRetake} className="min-h-12 rounded-xl bg-teal-800 px-3 font-bold text-white">
+        <button type="button" onClick={onRetake} data-testid="quality-retake" className="min-h-12 rounded-xl bg-teal-800 px-3 font-bold text-white">
           {t('retake')}
         </button>
         <button type="button" onClick={onContinue} data-testid="quality-continue" className="min-h-12 rounded-xl border-2 border-teal-800 px-3 font-bold text-teal-900">
