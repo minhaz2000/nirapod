@@ -51,6 +51,9 @@ async function settle(page: Page) {
 
 test('no key: the No Pain pack is read on the phone and identified as No Pain; the back adds the expiry', async ({ page }) => {
   test.slow(); // two on-device OCR passes
+  // The fixture pack expires 02/2027: run as if today is 15 Nov 2026 (Dhaka) so "OK until" does not
+  // turn into "Expires within 3 months" as the real date moves on. Timers keep running (OCR workers).
+  await page.clock.setFixedTime(new Date('2026-11-15T10:00:00+06:00'));
   const sent: string[] = [];
   page.on('request', (r) => r.url().includes('/api/pack/read') && r.method() === 'POST' && sent.push(r.url()));
   await page.goto('/en/medicine');
