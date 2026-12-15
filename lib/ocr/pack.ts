@@ -62,7 +62,10 @@ export function phrasesFromLine(line: string): string[] {
 export function brandCandidates(words: readonly OcrWord[], text: string, max = 8, lines: readonly OcrLine[] = []): string[] {
   let source: string[];
   if (lines.length) {
-    source = [...lines].filter((l) => l.confidence >= 30).sort((a, b) => b.height - a.height).map((l) => l.text);
+    // Confident lines first, largest first. A big brand line read with low confidence ("Comets" for "Comet 500" in a
+    // dim photo) is kept after them instead of being dropped: the database match decides whether it is a brand.
+    const bySize = [...lines].sort((a, b) => b.height - a.height);
+    source = [...bySize.filter((l) => l.confidence >= 30), ...bySize.filter((l) => l.confidence < 30 && l.confidence >= 5)].map((l) => l.text);
   } else if (words.length) {
     source = [...words].filter((w) => w.confidence >= 40).sort((a, b) => b.height - a.height).map((w) => w.text);
   } else {
@@ -88,6 +91,48 @@ export function readPack(text: string, words: readonly OcrWord[] = [], lines: re
     brandCandidates: brandCandidates(words, text, 8, lines),
     source: 'ocr',
   };
+}
+
+/** One on-phone OCR pass over the pack photo. */
+export interface OcrPass {
+  text: string;
+  words?: readonly OcrWord[];
+  lines?: readonly OcrLine[];
+}
+
+const dateScore = (d: PackDates) => (d.exp ? 2 : 0) + (d.mfg ? 1 : 0);
+
+/**
+ * One reading from several OCR passes over the same photo (the normal pass, then a careful pass on a binarized
+ * image when the first missed the expiry or read little). Dates come from ONE pass — the one that read the most
+ * (EXP before MFG; the first pass wins a tie) — so an MFG of one pass is never paired with an EXP of another.
+ * Brand phrases come from all printed lines together, largest first.
+ */
+export function readPackPasses(passes: readonly OcrPass[]): PackReading {
+  if (passes.length === 1) return readPack(passes[0]!.text, passes[0]!.words, passes[0]!.lines);
+  const readings = passes.map((p) => readPack(p.text, p.words, p.lines));
+  const dates = readings.reduce((best, r) => (dateScore(r.dates) > dateScore(best) ? r.dates : best), readings[0]!.dates);
+  const first = <T>(get: (r: PackReading) => T | null) => readings.map(get).find((v) => v !== null) ?? null;
+  const text = passes.map((p) => p.text).join('\n');
+  return {
+    text,
+    dates,
+    batch: first((r) => r.batch),
+    price: first((r) => r.price),
+    registration: first((r) => r.registration),
+    brandCandidates: brandCandidates(
+      passes.flatMap((p) => p.words ?? []),
+      text,
+      8,
+      passes.flatMap((p) => p.lines ?? []),
+    ),
+    source: 'ocr',
+  };
+}
+
+/** Should the phone read the photo a second time, more carefully? Only when the first pass missed something. */
+export function needsCarefulPass(r: PackReading): boolean {
+  return !r.dates.exp || !r.brandCandidates.length || !isUsefulPackText(r.text);
 }
 
 /** Fields read by the vision model (see app/api/pack/read). */

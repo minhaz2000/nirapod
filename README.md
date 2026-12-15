@@ -8,7 +8,7 @@ One camera screen, four protections:
 | Module | What it does | Status |
 |---|---|---|
 | **Emergency Support** | Tap-to-select danger signs (chest pain, FAST stroke signs, breathing, unconsciousness, bleeding, low blood sugar) → full-screen alert with one-tap 999, share location, nearby hospitals | ✅ built |
-| **Medicine Safety** | Scan a medicine pack (on-device OCR) → what it is, expiry, suspicious signs, cheaper same-generic brands. Explain a printed lab report and a prescription together: double doses, interactions, allergy / pregnancy flags, plain-language explanation | ✅ built |
+| **Medicine Safety** | Scan a medicine pack (on-device OCR) → what it is, expiry, suspicious signs, cheaper same-generic brands. Explain a printed lab report and a prescription together: double doses, interactions, allergy / pregnancy flags, plain-language explanation. **Prescription reading (printed and handwritten) is Beta** — it may not read every prescription; every line must be checked and edited | ✅ built (prescription reading: Beta) |
 | **Diabetes Companion** | Plate photo → on-device food recognition (16 Bangladeshi foods) → one-tap portion check → green / amber / red signal, personalised from 2-hour glucose readings. Full care: meal / walk / medicine / check-up reminders, glucose charts, printable doctor report, family mode, weekly summary | ✅ built (7-week trial, then a Premium stub; sugar entry and low-sugar help always free) |
 | **Private Skin Screening** | Skin photo → scabies likelihood with confidence and heatmap, on the phone only → home care / see a doctor soon / go to hospital now | ✅ built (research-prototype model, see About → Data credits) |
 | **Family Plan** | Pair a child's phone with the parent's (QR / link / 6-word code, parent approves), daily “I'm fine today” check-in, emergency alerts to family when the parent taps 999 or saves a low sugar reading (with location if the parent turns it on). End-to-end encrypted relay | ✅ steps 1–2 built: pairing, check-in, emergency alerts, voice reminders (child records ≤ 20 s, parent's phone plays it daily), pills-in-hand refill alerts on both phones (“Order” is only “Coming soon”), monthly summary (numbers only). Premium is a stub — demo mode unlocks it; emergency alerts are free. ✅ step 3: opt-in Telegram alert via n8n (free; plain text, off by default). ✅ step 4: remote setup (the child proposes a reminder time for a saved medicine or simple mode on/off; the parent accepts on their own phone; dose text never edited), simple mode (large text and buttons, read-aloud only where the phone has a voice for the language), plate sharing (food names + signal colour, optional photo ≤ 640 px JPEG; the child reacts with 1 of 4 emoji + a preset message). ⏳ after-visit summary. 🗓️ SMS alerts planned (“Coming soon” in the app) |
@@ -45,6 +45,28 @@ npm run dev                  # http://localhost:3000 → /bn
 the Diabetes Companion, a demo profile with two weeks of sample glucose, meal and medicine data, so every flow can be
 shown on stage without real data or an API key. Demo plate photos go in `public/samples/plate-1.jpg` and
 `plate-2.jpg`; their buttons appear only when the files exist.
+
+## Medicine pack scan: how it reads a pack
+
+1. **On the phone (always available, offline):** the photo is straightened and contrast-boosted, then read with
+   tesseract.js (English + Bangla, files self-hosted under `public/tesseract/`). If the first pass misses the expiry
+   date or the name (shadows, a dim or tilted photo, a small internet image), the phone reads it once more on a
+   binarized copy (local threshold, whole-row layout) and combines both passes.
+2. **Brand:** every printed line, largest first, is matched against the medicine database (exact names first, then
+   small OCR slips) and cross-checked with the printed generic, strength, form and maker.
+3. **Dates:** labelled dates only (`EXP 04/2028`, `Exp: APR 2028`, `Exp. Date 04-28`, `MFG. DATE  EXP. DATE` header
+   rows, Bangla labels). MFG is never taken as EXP.
+4. **AI reading (optional, after consent):** with an LLM key, the user may let the AI read the photo. It gets at most
+   28 s in total (each model 15 s, then the next of `GEMINI_FALLBACK_MODELS`); if it is busy or slow, the app says so
+   and reads the pack on the phone instead.
+5. A blurred or too-small photo that cannot be read gets a clear message asking for a closer, sharper photo of the
+   name and expiry date.
+
+Test fixtures for this path are in `tests/fixtures/packs/` (`scripts/generate-pack-fixtures.ts` draws the
+photo-like Napa / Seclo / Comet ones; no real pack artwork is copied).
+
+**Prescription reading (printed and handwritten) is Beta.** It may not read every prescription; every line is shown
+for the user to check and edit before it is used (rule 7).
 
 ## Environment variables
 

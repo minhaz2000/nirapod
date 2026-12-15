@@ -159,15 +159,23 @@ export async function generateWithFallback(
   body: Record<string, unknown>,
   timeoutMs?: number,
   op = 'generate',
+  /**
+   * Total time for all models together (e.g. a user waiting on the scan screen). Each call gets at most what is
+   * left, no new model is tried with under 3 s left, and a model that times out is treated like an overloaded one.
+   */
+  budgetMs?: number,
 ): Promise<GeminiResult<GeminiResponse> & { model: string }> {
   const models = [cfg.model, ...(cfg.fallbacks ?? [])];
+  const deadline = budgetMs ? Date.now() + budgetMs : Infinity;
   let last: (GeminiResult<GeminiResponse> & { model: string }) | null = null;
   for (const [i, model] of models.entries()) {
-    const r = await generateContent({ apiKey: cfg.apiKey, model }, body, timeoutMs);
+    const left = deadline - Date.now();
+    if (i > 0 && left < 3_000) break;
+    const r = await generateContent({ apiKey: cfg.apiKey, model }, body, Number.isFinite(left) ? Math.min(timeoutMs ?? left, left) : timeoutMs);
     last = { ...r, model };
-    if (r.ok || !isRetryableOnOtherModel(r)) return last;
+    if (r.ok || !(isRetryableOnOtherModel(r) || (budgetMs !== undefined && r.kind === 'timeout'))) return last;
     const next = models[i + 1];
-    if (next) console.warn(`[llm] ${op}: ${geminiModelId(model)} answered HTTP ${r.status}; trying ${geminiModelId(next)}`);
+    if (next) console.warn(`[llm] ${op}: ${geminiModelId(model)} answered ${r.status ? `HTTP ${r.status}` : r.kind}; trying ${geminiModelId(next)}`);
   }
   return last!;
 }

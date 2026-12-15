@@ -569,7 +569,8 @@
         "reading": "Reading the pack on this phone… {percent}%",
         "looking": "Looking up the medicine…",
         "readingAi": "Reading the pack…",
-        "identifying": "Checking the medicine list…"
+        "identifying": "Checking the medicine list…",
+        "readingCareful": "Reading again more carefully… {percent}%"
       },
       "quality": {
         "title": "This photo may be hard to read",
@@ -666,6 +667,8 @@
       },
       "unreadable": {
         "title": "We couldn't read this pack. Try a clearer photo or type the name",
+        "blurryTitle": "This photo is too blurred or too small to read.",
+        "nameAndExpiry": "Please take a closer, sharper photo of the side with the medicine name and the expiry date (EXP), or type the name below.",
         "tipsTitle": "Tips for a readable photo:",
         "tips": {
           "glare": "Shiny foil strips reflect light: tilt the strip until the glare is gone, or shade it with your hand.",
@@ -707,6 +710,8 @@
       },
       "rx": {
         "title": "2. Prescription",
+        "betaBadge": "Beta",
+        "betaNote": "Beta — may not read every prescription; please check and edit every line.",
         "add": "Photograph the prescription",
         "cropTitle": "Hide personal details",
         "cropHint": "The top part (patient name, phone, address) is cut off before anything is sent. Move the slider until the top part is hidden.",
@@ -1513,7 +1518,7 @@
       "confirmLine": "Correct",
       "removeLine": "Remove",
       "confirmed": "Confirmed",
-      "rxNote": "Read from handwriting. Confirm only the lines that match the prescription."
+      "rxNote": "Beta — read from handwriting, and may not read every prescription. Confirm only the lines that match the prescription."
     },
     "answers": {
       "emergency": "This may be an emergency. Call 999 now. Nirapod cannot help with emergencies in chat.",

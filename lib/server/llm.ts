@@ -56,7 +56,7 @@ export function logLlmFailure(op: string, provider: LlmProvider | null, error: L
 async function gemini(
   c: LlmChoice,
   op: string,
-  body: { system: string; text: string; image?: LlmImage; maxTokens: number; schema?: JsonSchema },
+  body: { system: string; text: string; image?: LlmImage; maxTokens: number; schema?: JsonSchema; timeoutMs?: number; budgetMs?: number },
 ): Promise<LlmResult<string>> {
   const parts: GeminiPart[] = [];
   if (body.image) parts.push({ inlineData: { mimeType: body.image.mediaType, data: body.image.base64 } });
@@ -71,8 +71,9 @@ async function gemini(
         ...(body.schema ? { responseMimeType: 'application/json', responseSchema: toGeminiSchema(body.schema) } : {}),
       },
     },
-    TIMEOUT_MS,
+    body.timeoutMs ?? TIMEOUT_MS,
     op,
+    body.budgetMs,
   );
   if (!r.ok) {
     logLlmFailure(op, 'gemini', r.kind, `${r.status ? `HTTP ${r.status} ` : ''}${r.message}`);
@@ -86,7 +87,8 @@ async function gemini(
   return { ok: true, value: text };
 }
 
-const anthropicClient = (c: LlmChoice) => new Anthropic({ apiKey: c.apiKey, timeout: TIMEOUT_MS, maxRetries: 1 });
+const anthropicClient = (c: LlmChoice, timeoutMs?: number) =>
+  new Anthropic({ apiKey: c.apiKey, timeout: timeoutMs ?? TIMEOUT_MS, maxRetries: timeoutMs ? 0 : 1 });
 
 /** Maps Anthropic SDK errors to the same kinds as Gemini. */
 export function classifyAnthropicError(err: unknown): LlmErrorKind {
@@ -115,8 +117,20 @@ function missing(op: string): LlmResult<never> {
   return { ok: false, error: 'missing_key' };
 }
 
-/** Structured output (JSON matching `schema`), optionally with one image. */
-export async function llmJson<T>(req: { system: string; text: string; image?: LlmImage; schema: JsonSchema; maxTokens: number; op?: string }): Promise<LlmResult<T>> {
+/**
+ * Structured output (JSON matching `schema`), optionally with one image. `budgetMs` caps the whole call, fallback
+ * models included, for requests a person is waiting on (the pack scan); `timeoutMs` caps each single model call.
+ */
+export async function llmJson<T>(req: {
+  system: string;
+  text: string;
+  image?: LlmImage;
+  schema: JsonSchema;
+  maxTokens: number;
+  op?: string;
+  timeoutMs?: number;
+  budgetMs?: number;
+}): Promise<LlmResult<T>> {
   const op = req.op ?? 'json';
   const c = selectLlm();
   if (!c) return missing(op);
@@ -135,7 +149,7 @@ export async function llmJson<T>(req: { system: string; text: string; image?: Ll
     const content: Anthropic.ContentBlockParam[] = [];
     if (req.image) content.push({ type: 'image', source: { type: 'base64', media_type: req.image.mediaType, data: req.image.base64 } });
     content.push({ type: 'text', text: req.text });
-    const response = await anthropicClient(c).messages.parse({
+    const response = await anthropicClient(c, req.budgetMs ?? req.timeoutMs).messages.parse({
       model: c.model,
       max_tokens: req.maxTokens,
       system: req.system,

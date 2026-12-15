@@ -258,6 +258,37 @@ function describe(c: ScoredCandidate): string {
   return `${p.brand} ${p.strength || '?'} ${p.form} (${p.generic ?? 'generic unknown'}): brand ${c.brandMatch} ${c.brandScore.toFixed(2)} via "${c.brandPhrase}"${checks ? `; ${checks}` : ''} → ${c.total.toFixed(2)}${c.contradicts ? ' [contradicts the pack]' : ''}`;
 }
 
+/**
+ * Products whose generic ingredients and manufacturer are both printed on the pack, and that contradict nothing
+ * (strength, form, salt). Used only when no brand was read; at most a few, best first.
+ */
+function candidatesFromDetails(
+  db: Database.Database,
+  evidence: PackEvidence,
+  c: DbCache,
+  loadProducts: (brandKey: string) => Product[],
+): ScoredCandidate[] {
+  const text = [evidence.text, evidence.generic, evidence.manufacturer].filter(Boolean).join('\n');
+  const printed = [...packIngredients(text, c.ingredients)];
+  if (!printed.length) return [];
+  const keys = new Set<string>();
+  const stmt = db.prepare('SELECT DISTINCT brand_key FROM products WHERE generic_key LIKE ? LIMIT 400');
+  for (const w of printed) for (const k of stmt.pluck().all(`%${w}%`) as string[]) keys.add(k);
+  const out: ScoredCandidate[] = [];
+  for (const key of keys) {
+    for (const product of loadProducts(key)) {
+      const checks = check(product, evidence, c);
+      const values = Object.values(checks);
+      if (checks.generic !== 'match' || checks.manufacturer !== 'match' || values.includes('contradicts')) continue;
+      const corroborations = values.filter((v) => v === 'match').length;
+      const total = corroborations + (checks.strength === 'match' ? 1 : 0);
+      out.push({ product, brandMatch: 'partial', brandPhrase: '', brandScore: PACK_IDENTIFY.weakBrandMaxScore, checks, contradicts: false, corroborations, total });
+    }
+  }
+  if (out.length > 12) return []; // too many look-alikes to offer: better to ask for the front of the pack
+  return out.sort((a, b) => b.total - a.total || a.product.brand.localeCompare(b.product.brand));
+}
+
 /** Identifies the medicine in a pack from what was read. `loadProducts` returns the products of a brand key. */
 export function identifyPack(db: Database.Database, evidence: PackEvidence, loadProducts: (brandKey: string) => Product[]): Identification {
   const c = cache(db);
@@ -296,6 +327,14 @@ export function identifyPack(db: Database.Database, evidence: PackEvidence, load
   const offer = plausible.slice(0, PACK_IDENTIFY.offer);
 
   if (!best) {
+    // No brand was read (e.g. the back of the pack: generic and maker only). Offer the products whose generic AND
+    // manufacturer are printed and that contradict nothing — never named for sure: the user chooses (weak).
+    const byDetails = candidatesFromDetails(db, evidence, c, loadProducts);
+    if (byDetails.length) {
+      for (const s of byDetails) log.push(`candidate (generic + maker, no brand read): ${describe(s)}`);
+      log.push(`verdict: weak — no brand read; ${byDetails.length} product(s) match the printed generic and maker`);
+      return { verdict: 'weak', best: byDetails[0]!, candidates: byDetails.slice(0, PACK_IDENTIFY.offer), log };
+    }
     log.push('verdict: none — no database medicine agrees with the pack');
     return { verdict: 'none', best: null, candidates: [], log };
   }

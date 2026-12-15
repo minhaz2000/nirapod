@@ -146,3 +146,34 @@ export function laplacianVariance(gray: Uint8Array, width: number, height: numbe
   const mean = sum / n;
   return sumSq / n - mean * mean;
 }
+
+/**
+ * Local (adaptive) threshold: a pixel is ink when it is darker than the mean of its `window`-sized neighbourhood by
+ * more than `offset` (a fraction of that mean). Uneven light — a shadow across the pack, a dim corner — then no
+ * longer hides a whole line, which a single global threshold does. Returns 0 (ink) / 255 (paper).
+ */
+export function adaptiveThreshold(gray: Uint8Array, width: number, height: number, window = 0, offset = 0.08): Uint8Array {
+  const r = Math.max(4, Math.round((window || Math.max(width, height) / 40) / 2));
+  const w1 = width + 1;
+  const integral = new Float64Array(w1 * (height + 1));
+  for (let y = 0; y < height; y++) {
+    let row = 0;
+    for (let x = 0; x < width; x++) {
+      row += gray[y * width + x]!;
+      integral[(y + 1) * w1 + x + 1] = integral[y * w1 + x + 1]! + row;
+    }
+  }
+  const out = new Uint8Array(width * height);
+  for (let y = 0; y < height; y++) {
+    const y0 = Math.max(0, y - r);
+    const y1 = Math.min(height, y + r + 1);
+    for (let x = 0; x < width; x++) {
+      const x0 = Math.max(0, x - r);
+      const x1 = Math.min(width, x + r + 1);
+      const sum = integral[y1 * w1 + x1]! - integral[y0 * w1 + x1]! - integral[y1 * w1 + x0]! + integral[y0 * w1 + x0]!;
+      const mean = sum / ((x1 - x0) * (y1 - y0));
+      out[y * width + x] = gray[y * width + x]! < mean * (1 - offset) ? 0 : 255;
+    }
+  }
+  return out;
+}

@@ -2,7 +2,7 @@
 import { IMAGE_QUALITY } from '@/config/image-quality';
 import { assessQuality, type QualityReport } from '@/lib/ai/quality';
 import { loadPhoto } from '@/lib/image/photo';
-import { estimateSkewAngle, stretchContrast, toGrayscale } from './image';
+import { adaptiveThreshold, estimateSkewAngle, stretchContrast, toGrayscale } from './image';
 
 const OCR_MAX_SIDE = 2400;
 
@@ -34,8 +34,12 @@ export function checkQuality(bitmap: ImageBitmap): QualityReport {
   return assessQuality(gray, w, h, { width: bitmap.width, height: bitmap.height });
 }
 
-/** Returns a straightened, contrast-boosted grey canvas ready for tesseract, plus the skew that was removed. */
-export function prepareForOcr(bitmap: ImageBitmap): { canvas: HTMLCanvasElement; skewDegrees: number } {
+/**
+ * Returns a straightened, contrast-boosted grey canvas ready for tesseract, plus the skew that was removed.
+ * `binarize` (the second, careful reading) turns it into black ink on white paper with a local threshold, which
+ * recovers lines lost to shadows and uneven light in phone photos.
+ */
+export function prepareForOcr(bitmap: ImageBitmap, opts: { binarize?: boolean } = {}): { canvas: HTMLCanvasElement; skewDegrees: number } {
   const small = grayOf(bitmap, 600);
   const skewDegrees = estimateSkewAngle(small.gray, small.w, small.h);
 
@@ -55,7 +59,8 @@ export function prepareForOcr(bitmap: ImageBitmap): { canvas: HTMLCanvasElement;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
 
   const img = ctx.getImageData(0, 0, cw, ch);
-  const boosted = stretchContrast(toGrayscale(img.data, cw, ch));
+  const stretched = stretchContrast(toGrayscale(img.data, cw, ch));
+  const boosted = opts.binarize ? adaptiveThreshold(stretched, cw, ch) : stretched;
   for (let i = 0, p = 0; i < boosted.length; i++, p += 4) {
     img.data[p] = img.data[p + 1] = img.data[p + 2] = boosted[i]!;
     img.data[p + 3] = 255;

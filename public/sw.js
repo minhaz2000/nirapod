@@ -8,7 +8,8 @@
  * - Family Plan push: the push says only "new item" (or "urgent"); the app fetches and decrypts it. The notification
  *   wording comes from the app in the user's language (message 'family-texts'), kept in a small cache entry.
  */
-const VERSION = 'v4';
+// v5: pack-scan fix — drops every cached OCR / ORT file and app chunk from earlier versions, so no phone keeps a stale copy.
+const VERSION = 'v5';
 const SHELL_CACHE = `nirapod-shell-${VERSION}`;
 const TEXT_CACHE = 'nirapod-family-texts';
 const ASSET_CACHE = `nirapod-assets-${VERSION}`;
