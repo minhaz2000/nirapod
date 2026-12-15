@@ -12,8 +12,8 @@ describe('the shipped skin.json', () => {
     expect(META).not.toBeNull();
     expect(META.classes).toEqual(['healthy', 'scabies', 'other_skin']);
     expect(META.inputSize).toEqual([224, 224]);
-    expect(META.min_confidence).toBe(0.6);
-    expect(META.temperature).toBeGreaterThan(0);
+    expect(META.min_confidence).toBe(0.7);
+    expect(META.temperature).toBe(0.873983);
     expect(META.cam.featureShape).toEqual([576, 7, 7]);
     expect(META.cam.weights).toHaveLength(3);
     expect(META.preprocess).toMatchObject({ resize: 'stretch', colorOrder: 'RGB', layout: 'NCHW', dtype: 'float32' });
@@ -67,17 +67,19 @@ describe('temperature + softmax', () => {
 });
 
 describe('rule 5: not sure below min_confidence; class order from skin.json', () => {
-  const m = { classes: META.classes, min_confidence: 0.6 };
-  it('labels at exactly min_confidence, not sure just below it', () => {
-    expect(decideSkin([0.1, 0.6, 0.3], m)).toMatchObject({ kind: 'label', label: 'scabies', confidence: 0.6 });
-    expect(decideSkin([0.1, 0.5999, 0.3001], m)).toEqual({ kind: 'not_sure', confidence: 0.5999 });
+  const m = { classes: META.classes, min_confidence: META.min_confidence };
+  it('labels at exactly min_confidence (0.7 in the shipped skin.json), not sure just below it', () => {
+    expect(decideSkin([0.1, 0.7, 0.2], m)).toMatchObject({ kind: 'label', label: 'scabies', confidence: 0.7 });
+    expect(decideSkin([0.1, 0.6999, 0.2001], m)).toEqual({ kind: 'not_sure', confidence: 0.6999 });
+    // 0.65 would have been labelled at the old 0.6 threshold; at 0.7 it must be "not sure".
+    expect(decideSkin([0.1, 0.65, 0.25], m)).toEqual({ kind: 'not_sure', confidence: 0.65 });
   });
   it('the label comes from the index in "classes"', () => {
     expect(decideSkin([0.9, 0.05, 0.05], m)).toMatchObject({ label: 'healthy', index: 0 });
     expect(decideSkin([0.05, 0.9, 0.05], m)).toMatchObject({ label: 'scabies', index: 1 });
     expect(decideSkin([0.05, 0.05, 0.9], m)).toMatchObject({ label: 'other_skin', index: 2 });
     // a different class order in the metadata changes the label for the same output position
-    expect(decideSkin([0.05, 0.9, 0.05], { classes: ['scabies', 'healthy', 'other_skin'], min_confidence: 0.6 })).toMatchObject({ label: 'healthy' });
+    expect(decideSkin([0.05, 0.9, 0.05], { classes: ['scabies', 'healthy', 'other_skin'], min_confidence: META.min_confidence })).toMatchObject({ label: 'healthy' });
   });
   it('NaN is never shown as a label', () => {
     expect(decideSkin([NaN, NaN, NaN], m).kind).toBe('not_sure');
@@ -169,5 +171,23 @@ describe('rule 9: the skin path makes no network request', () => {
     const r = await screenSkin(INPUT, fakeSession([0, 4, 0]), META as SkinMeta, tensor);
     expect(r.kind).toBe('label');
     expect(trap).not.toHaveBeenCalled();
+  });
+});
+
+describe('e2e reference numbers belong to the shipped model', () => {
+  const ref = JSON.parse(readFileSync('tests/fixtures/skin/reference.json', 'utf8'));
+  it('reference.json was made from this exact skin.onnx and skin.json (rerun scripts/skin-reference.py after a model change)', async () => {
+    const { createHash } = await import('node:crypto');
+    expect(ref.model.sha256).toBe(createHash('sha256').update(readFileSync('public/models/skin.onnx')).digest('hex'));
+    expect(ref.model.min_confidence).toBe(REAL.min_confidence);
+    expect(ref.model.temperature).toBe(REAL.temperature);
+  });
+  it('the fixtures cover a label, a clear not-sure and a near-threshold not-sure', () => {
+    expect(ref.images['synthetic-scabies.png'].decision).toBe('scabies');
+    expect(ref.images['synthetic-not-sure.png'].decision).toBe('not_sure');
+    const near = ref.images['synthetic-near-threshold.png'];
+    expect(near.decision).toBe('not_sure');
+    expect(near.topProb).toBeGreaterThanOrEqual(0.6);
+    expect(near.topProb).toBeLessThan(REAL.min_confidence);
   });
 });

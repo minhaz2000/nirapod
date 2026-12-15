@@ -8,7 +8,8 @@ import { setDemoMode } from './helpers';
  * outputs come from Python onnxruntime (tests/fixtures/skin/reference.json).
  */
 const REF = JSON.parse(readFileSync('tests/fixtures/skin/reference.json', 'utf8')) as {
-  images: Record<string, { probs: number[]; decision: string; cam: number[][] }>;
+  model: { sha256: string; min_confidence: number };
+  images: Record<string, { probs: number[]; topProb: number; decision: string; cam: number[][] }>;
 };
 
 async function screen(page: Page, file: string) {
@@ -130,19 +131,26 @@ test('possible scabies: real model matches the Python reference, heatmap, guidan
 
 test('below min_confidence: "Not sure — please see a doctor", no label, no heatmap (Bangla too)', async ({ page }) => {
   test.setTimeout(120_000);
+  // Near the threshold: a 0.6 threshold would have labelled this image; the shipped 0.7 must say "Not sure".
+  const near = REF.images['synthetic-near-threshold.png']!;
+  expect(near.topProb).toBeGreaterThanOrEqual(0.6);
+  expect(near.topProb).toBeLessThan(REF.model.min_confidence);
   await loadModel(page);
-  await screen(page, 'synthetic-not-sure.png');
-  const result = page.getByTestId('skin-result');
-  await expect(result).toHaveAttribute('data-kind', 'not_sure');
-  await expect(result).toHaveAttribute('data-label', '');
-  const probs = JSON.parse((await result.getAttribute('data-probs'))!) as number[];
-  probs.forEach((p, i) => expect(p).toBeCloseTo(REF.images['synthetic-not-sure.png']!.probs[i]!, 3));
-  await expect(page.getByTestId('skin-result-label')).toHaveText('Not sure — please see a doctor');
-  await expect(page.getByTestId('heatmap-toggle')).toHaveCount(0);
-  await expect(page.getByTestId('skin-guidance')).toHaveAttribute('data-level', 'doctorSoon');
+  for (const file of ['synthetic-near-threshold.png', 'synthetic-not-sure.png']) {
+    await screen(page, file);
+    const result = page.getByTestId('skin-result');
+    await expect(result).toHaveAttribute('data-kind', 'not_sure');
+    await expect(result).toHaveAttribute('data-label', '');
+    const probs = JSON.parse((await result.getAttribute('data-probs'))!) as number[];
+    probs.forEach((p, i) => expect(p).toBeCloseTo(REF.images[file]!.probs[i]!, 3));
+    await expect(page.getByTestId('skin-result-label')).toHaveText('Not sure — please see a doctor');
+    await expect(page.getByTestId('heatmap-toggle')).toHaveCount(0);
+    await expect(page.getByTestId('skin-guidance')).toHaveAttribute('data-level', 'doctorSoon');
+    await page.getByTestId('skin-another').click();
+  }
 
   await loadModel(page, 'bn');
-  await screen(page, 'synthetic-not-sure.png');
+  await screen(page, 'synthetic-near-threshold.png');
   await expect(page.getByTestId('skin-result')).toHaveAttribute('data-kind', 'not_sure');
   await expect(page.locator('body')).not.toContainText(/আপনার স্ক্যাবিস (আছে|হয়েছে)|আপনি সংক্রমিত/);
 });
