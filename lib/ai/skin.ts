@@ -17,6 +17,7 @@ export interface SkinMeta extends ModelMeta {
   inputName: string;
   outputs: { logits: string; features: string };
   cam: { featureShape: [number, number, number]; weights: number[][]; bias: number[] };
+  preprocess?: { resize: string; colorOrder: string; scale: string; layout: string; dtype: string };
 }
 
 export type SkinLabel = 'healthy' | 'scabies' | 'other_skin';
