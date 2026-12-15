@@ -48,9 +48,12 @@ test.describe("missing model files", () => {
   });
 });
 
-test('skin model not trained yet → "model not loaded yet"', async ({
+test('skin model file missing → "model not loaded yet"', async ({
   page,
 }) => {
+  await page.route("**/models/skin.onnx**", (r) =>
+    r.fulfill({ status: 404, body: "" }),
+  );
   await page.goto("/en/skin");
   await expect(page.getByTestId("model-not-loaded")).toBeVisible();
 });

@@ -461,9 +461,82 @@
   },
   "skin": {
     "title": "Private Skin Screening",
-    "intro": "Take a clear photo of the skin area in good light. Nirapod will show how likely it may be scabies, with a confidence value.",
+    "intro": "Take a clear photo of the skin area in good light. Nirapod checks it on this phone and shows whether it may be scabies, with a confidence value.",
     "privacy": "Your skin photo is checked on this phone only. It is never uploaded.",
-    "disclaimer": "This is a screening aid, not a diagnosis. If you are worried, please see a doctor."
+    "disclaimer": "This is a screening aid, not a diagnosis. If you are worried, please see a doctor.",
+    "aid": "This is a screening aid, not a diagnosis. Your photo stays on your phone.",
+    "takePhoto": "Photograph the skin area",
+    "tips": "Use daylight, hold the phone about 15–20 cm from the skin, and keep it steady.",
+    "checking": "Checking the photo…",
+    "screening": "Checking on this phone…",
+    "modelFirst": "The screening model must be on this phone first (see above).",
+    "quality": {
+      "title": "This photo may be hard to check",
+      "tooSmall": "The photo is too small.",
+      "tooDark": "The photo is too dark. Move to better light.",
+      "tooBright": "The photo is too bright or has glare.",
+      "blurry": "The photo looks blurred. Hold the phone steady and tap to focus.",
+      "retake": "Retake photo",
+      "continue": "Check it anyway"
+    },
+    "result": {
+      "title": "Screening result",
+      "label": {
+        "healthy": "No scabies signs found",
+        "scabies": "Possible scabies",
+        "other_skin": "Possible other skin condition (not scabies)"
+      },
+      "notSure": "Not sure — please see a doctor",
+      "detail": {
+        "healthy": "This screening did not find signs of scabies in the photo.",
+        "scabies": "The photo may show signs of scabies. Only a doctor can confirm it.",
+        "other_skin": "The photo may show a skin condition other than scabies. Only a doctor can say what it is.",
+        "not_sure": "The model is not confident enough to show a result for this photo."
+      },
+      "heatmapShow": "Show where the model looked",
+      "heatmapHide": "Hide the heatmap",
+      "heatmapNote": "Warmer colours show the parts of the photo that influenced the result most. It is not a measurement of the rash.",
+      "heatmapAlt": "The skin photo with a heatmap of the areas that influenced the result",
+      "photoAlt": "Your skin photo (stays on this phone)",
+      "another": "Check another photo",
+      "notLoaded": "The screening model is not loaded yet, so no result can be shown. Please see a doctor if you are worried.",
+      "sample": "Sample result — not a real photo"
+    },
+    "guidance": {
+      "title": "What to do next",
+      "homeCare": {
+        "title": "Care at home",
+        "body": "No scabies signs were found by this screening. If itching continues, see a doctor."
+      },
+      "doctorSoon": {
+        "title": "See a doctor soon",
+        "body": "Please see a doctor in the next few days and show them the skin. If people you live with also itch, tell the doctor."
+      },
+      "hospitalNow": {
+        "title": "Go to hospital now",
+        "body": "A warning sign needs care today. Go to the nearest hospital now, or call 999 if the person is very unwell.",
+        "signs": "Warning signs you marked:",
+        "emergency": "Open Emergency"
+      }
+    },
+    "warning": {
+      "title": "Is any of these true?",
+      "hint": "Answer for the person with the skin problem.",
+      "yes": "Yes",
+      "no": "No"
+    },
+    "warningSigns": {
+      "highFever": "High fever",
+      "spreadingPusOrPainfulSwelling": "Pus that is spreading, or very painful swelling",
+      "babyUnderOne": "A baby under 1 year old",
+      "weakOrConfused": "Very weak, drowsy or confused"
+    },
+    "demo": {
+      "title": "Demo samples (no real photos)",
+      "healthy": "Sample: healthy skin",
+      "scabies": "Sample: possible scabies",
+      "not_sure": "Sample: not sure"
+    }
   },
   "medicine": {
     "title": "Medicine Safety",
@@ -838,7 +911,19 @@
     "familyLink": "See the Family Plan preview",
     "mcpTitle": "Nirapod data for other AI assistants (MCP)",
     "mcp": "Nirapod also offers its checked medicine list, cheaper same-generic brands, duplicate-medicine check, food carbohydrates and expiry check to other AI assistants through a read-only Model Context Protocol server. It shares only public reference data — never your data — and follows the same safety rules.",
-    "mcpMore": "Two more read-only MCP servers share Nirapod's emergency rules (danger signs, low blood sugar first, nearby hospitals) and its lab report ranges (low, normal or high, explained without a diagnosis)."
+    "mcpMore": "Two more read-only MCP servers share Nirapod's emergency rules (danger signs, low blood sugar first, nearby hospitals) and its lab report ranges (low, normal or high, explained without a diagnosis).",
+    "credits": {
+      "title": "Data credits",
+      "skinIntro": "The skin screening model was trained on these two open datasets. Thank you to their authors.",
+      "licence": "Licence",
+      "doi": "DOI",
+      "authors": "Authors and details: see the dataset page",
+      "datasets": {
+        "scabies_benchmark": "A Benchmark Image Dataset for Scabies Detection",
+        "skindisnet": "SkinDisNet"
+      },
+      "prototype": "The skin screening model is a research prototype. It was trained on datasets that include a non-commercial licence (CC BY-NC 4.0)."
+    }
   },
   "common": {
     "comingSoon": "Coming soon"

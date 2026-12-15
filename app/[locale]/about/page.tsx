@@ -8,6 +8,7 @@ import { Link } from '@/i18n/navigation';
 import pkg from '@/package.json';
 import HowAiWorks from '@/components/about/HowAiWorks';
 import LlmProvider from '@/components/about/LlmProvider';
+import DataCredits from '@/components/about/DataCredits';
 
 export default function AboutPage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = use(params);
@@ -38,6 +39,7 @@ export default function AboutPage({ params }: { params: Promise<{ locale: string
           {t('familyLink')}
         </Link>
       </section>
+      <DataCredits />
       <div className="flex items-center justify-between rounded-2xl bg-white p-4 shadow-sm">
         <span className="font-semibold">{t('consultation')}</span>
         <span className="rounded-full bg-slate-200 px-3 py-1 text-sm">{t('comingSoon')}</span>

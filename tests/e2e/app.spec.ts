@@ -39,6 +39,7 @@ test('emergency button reaches one-tap call 999', async ({ page }) => {
 });
 
 test('missing model shows "model not loaded yet" instead of crashing', async ({ page }) => {
+  await page.route('**/models/skin.onnx**', (r) => r.fulfill({ status: 404, body: '' }));
   await page.goto('/en/skin');
   await expect(page.getByTestId('model-not-loaded')).toBeVisible();
 });
