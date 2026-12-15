@@ -18,9 +18,11 @@ import {
   type JoinRequest,
 } from '@/lib/family/client';
 import { clearFamily, http, leaveAndForget } from '@/lib/family/local';
+import { clearVoices } from '@/lib/family/voice-local';
 import { familyPremiumActive } from '@/lib/premium/family';
 import CheckinStatusCard from './CheckinStatusCard';
 import FamilyDemo from './FamilyDemo';
+import { MemberExtras, ParentExtras } from './FamilyExtras';
 import FamilyNotifications from './FamilyNotifications';
 import InviteCard from './InviteCard';
 import { useFamily } from './useFamily';
@@ -92,7 +94,7 @@ export default function FamilyHub() {
         )}
         {ready && connected && state && !state.removed && state.role === 'parent' && <ParentView state={state} save={save} premium={premium} />}
         {ready && connected && state && !state.removed && state.role === 'member' && (
-          <MemberView state={state} premium={premium} vapidPublicKey={vapidPublicKey} />
+          <MemberView state={state} save={save} premium={premium} vapidPublicKey={vapidPublicKey} />
         )}
         {ready && state && !state.removed && <LeaveButton role={state.role} />}
         <p className="text-sm font-semibold text-red-900" data-testid="family-emergency-free">
@@ -182,7 +184,17 @@ function ParentView({ state, save, premium }: { state: FamilyState; save: (s: Fa
             {members.map(([id, m]) => (
               <li key={id} className="flex items-center justify-between gap-2 py-2" data-testid="family-device" data-name={m.name}>
                 <span className="min-w-0 font-semibold break-words">{m.name}</span>
-                <button type="button" disabled={busy === id} data-testid="device-remove" className="min-h-11 shrink-0 rounded-xl border-2 border-red-700 px-3 font-semibold text-red-800" onClick={() => act(id, () => removeDevice(http, state, id), 'removed')}>
+                <button type="button" disabled={busy === id} data-testid="device-remove" className="min-h-11 shrink-0 rounded-xl border-2 border-red-700 px-3 font-semibold text-red-800" onClick={() =>
+                    act(
+                      id,
+                      async () => {
+                        const next = await removeDevice(http, state, id);
+                        await clearVoices(id);
+                        return next;
+                      },
+                      'removed',
+                    )
+                  }>
                   {t('devices.remove')}
                 </button>
               </li>
@@ -219,11 +231,22 @@ function ParentView({ state, save, premium }: { state: FamilyState; save: (s: Fa
         </label>
         {notice === 'failed' && <p className="text-red-800">{t('failed')}</p>}
       </section>
+      {premium && <ParentExtras state={state} save={save} />}
     </>
   );
 }
 
-function MemberView({ state, premium, vapidPublicKey }: { state: FamilyState; premium: boolean; vapidPublicKey: string | null }) {
+function MemberView({
+  state,
+  save,
+  premium,
+  vapidPublicKey,
+}: {
+  state: FamilyState;
+  save: (s: FamilyState) => Promise<void>;
+  premium: boolean;
+  vapidPublicKey: string | null;
+}) {
   const t = useTranslations('family.hub');
   const ta = useTranslations('family.alert');
   const format = useFormatter();
@@ -242,7 +265,10 @@ function MemberView({ state, premium, vapidPublicKey }: { state: FamilyState; pr
         {t('member.connected', { parent })}
       </p>
       {premium ? (
-        <CheckinStatusCard parentLabel={parent} parentPhone={state.parentPhone} lastCheckinAt={state.lastCheckinAt} deadline={state.checkinDeadline} />
+        <>
+          <CheckinStatusCard parentLabel={parent} parentPhone={state.parentPhone} lastCheckinAt={state.lastCheckinAt} deadline={state.checkinDeadline} />
+          <MemberExtras state={state} save={save} />
+        </>
       ) : (
         <Notice>{t('premiumLocked')}</Notice>
       )}

@@ -45,5 +45,7 @@ export async function leaveAndForget(): Promise<void> {
       /* offline or relay down: local data is still removed; relay items expire within 7 days */
     }
   }
+  const { clearVoices } = await import('./voice-local');
+  await clearVoices();
   await clearFamily();
 }

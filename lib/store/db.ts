@@ -93,6 +93,12 @@ export interface MedicinePlan {
   source: 'prescription' | 'manual';
   active: boolean;
   demo?: boolean;
+  /** Pills in hand as entered by the user; each dose marked taken lowers it (lib/care/refill.ts). */
+  pillsLeft?: number | null;
+  /** Pills taken each time, as entered by the user (default 1). Only used for counting. */
+  pillsPerDose?: number;
+  /** When the "running low" alert was shown for the current count (cleared when a new count is entered). */
+  refillAlertedAt?: number | null;
 }
 
 export interface DoseLog {
@@ -134,6 +140,23 @@ export interface Settings {
   activePersonId?: string;
 }
 
+/** Family Plan: a voice reminder recorded by a family member, kept on the parent's phone only. */
+export interface VoiceReminder {
+  /** Reminder id chosen by the sender. */
+  id: string;
+  /** Sender's device id (in the family) and the name the parent approved. */
+  from: string;
+  fromName: string;
+  /** Daily time, "HH:MM". */
+  time: string;
+  kind: import('@/lib/family/voice').VoiceKind;
+  mime: string;
+  seconds: number;
+  audio: Blob;
+  receivedAt: number;
+  active: boolean;
+}
+
 /** One message of the Nirapod Assistant chat, kept only on this phone (no photos are stored). */
 export interface ChatMessage {
   id?: number;
@@ -162,6 +185,7 @@ export class NirapodDB extends Dexie {
   reminders!: EntityTable<ReminderSettings, 'id'>;
   chat!: EntityTable<ChatMessage, 'id'>;
   family!: EntityTable<import('@/lib/family/client').FamilyState, 'id'>;
+  voices!: EntityTable<VoiceReminder, 'id'>;
 
   constructor(name = 'nirapod') {
     super(name);
@@ -200,6 +224,8 @@ export class NirapodDB extends Dexie {
     // Version 4: Family Plan (opt-in). The family key and pairing data live only here; "Leave family" and
     // "Delete all my data" remove them (and this device's records on the relay).
     this.version(4).stores({ family: 'id' });
+    // Version 5: Family Plan voice reminders received on the parent's phone (audio stays on this phone).
+    this.version(5).stores({ voices: 'id, from' });
   }
 }
 

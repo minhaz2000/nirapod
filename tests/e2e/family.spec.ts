@@ -1,6 +1,6 @@
 /**
  * Family Plan on the default test server, where the relay is NOT connected (no Redis / VAPID):
- * live features (check-in, emergency alerts) point to the family hub, which says "not connected yet"; the other
+ * live features (check-in, voice reminders, refill alerts, emergency alerts, monthly summary) point to the family hub, which says "not connected yet"; the other
  * cards still open a two-phone mock-up labelled "not live yet"; demo mode runs the full flow with two simulated
  * phones in one browser, with no server. The real relay flow is in family-relay.family.spec.ts.
  */
@@ -29,10 +29,11 @@ for (const locale of ['en', 'bn'] as const) {
     for (const [i, id] of IDS.entries()) {
       const card = page.getByTestId(`family-card-${id}`);
       const n = i + 1;
-      await expect(card.getByTestId('family-status')).toHaveText([1, 5].includes(n) ? x.live : [2, 3].includes(n) ? x.progress : x.soon);
+      const live = [1, 2, 4, 5, 8].includes(n);
+      await expect(card.getByTestId('family-status')).toHaveText(live ? x.live : n === 3 ? x.progress : x.soon);
       expect((await card.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       await expect(card.locator('svg')).toHaveCount(1); // inline SVG icon
-      if ([1, 5].includes(n)) {
+      if (live) {
         await expect(card).toHaveAttribute('href', '#family-hub');
         continue;
       }
@@ -80,7 +81,7 @@ test('at 360 px the two phones stack and nothing scrolls sideways', async ({ pag
   await page.setViewportSize({ width: 360, height: 740 });
   await page.goto('/bn/family');
   await noHorizontalScroll(page);
-  await page.getByTestId('family-card-voice').click();
+  await page.getByTestId('family-card-remote').click();
   const parent = (await page.getByTestId('phone-parent').boundingBox())!;
   const child = (await page.getByTestId('phone-child').boundingBox())!;
   expect(child.y).toBeGreaterThanOrEqual(parent.y + parent.height - 1);
@@ -92,7 +93,7 @@ test('at 360 px the two phones stack and nothing scrolls sideways', async ({ pag
 
 test('reachable from the home card, the About page and the More tab', async ({ page }) => {
   await page.goto('/en');
-  await expect(page.getByTestId('home-family-card')).toContainText('For children who live away from their parents — pair phones, daily check-in and emergency alerts');
+  await expect(page.getByTestId('home-family-card')).toContainText('For children who live away from their parents — pair phones, daily check-in, emergency alerts, voice reminders and refill alerts');
   await page.getByTestId('home-family-card').click();
   await expect(page).toHaveURL(/\/en\/family$/);
 
@@ -118,6 +119,7 @@ test('join page without a relay: "not connected yet", no crash', async ({ page }
 for (const locale of ['en', 'bn'] as const) {
   test(`${locale}: demo mode runs the whole flow with two simulated phones and no server (360 px)`, async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 780 });
+    const x = TEXT[locale];
     const relay: string[] = [];
     page.on('request', (r) => r.url().includes('/api/family/') && !r.url().endsWith('/status') && relay.push(r.url()));
     await setDemoMode(page);
@@ -141,6 +143,23 @@ for (const locale of ['en', 'bn'] as const) {
     await parent.getByTestId('demo-low').click();
     await expect(child.getByTestId('family-alert')).toHaveAttribute('data-event', 'low_sugar');
     await child.getByTestId('family-alert-seen').click();
+
+    // Refill: 12 pills, 2 a day (6 days); one dose taken → 5 days → both phones are alerted; ordering is "Coming soon".
+    await expect(parent.getByTestId('demo-pills')).toHaveAttribute('data-pills', '12');
+    await parent.getByTestId('demo-take-dose').click();
+    await expect(parent.getByTestId('demo-pills')).toHaveAttribute('data-pills', '11');
+    await expect(parent.getByTestId('demo-refill-parent')).toBeVisible();
+    await expect(child.getByTestId('refill-notice')).toHaveAttribute('data-days', '5');
+    await expect(child.getByTestId('refill-order')).toBeDisabled();
+    await expect(child.getByTestId('refill-order-soon')).toHaveText(x.soon);
+    if (locale === 'en') await expect(child.getByTestId('refill-notice')).toContainText("Amma's Comet 500 mg: about 5 days left.");
+
+    // Monthly summary: numbers only, plus "show this to your doctor".
+    await parent.getByTestId('demo-summary-share').click();
+    const summary = child.getByTestId('monthly-summary');
+    await expect(summary.getByTestId('summary-checkins')).toContainText(locale === 'en' ? /1 of \d+/ : /১|1/);
+    await expect(summary.getByTestId('summary-doctor')).toHaveText(locale === 'en' ? 'Show this to your doctor.' : 'এটি আপনার ডাক্তারকে দেখান।');
+
     await parent.getByTestId('demo-remove').click();
     await expect(parent.getByTestId('demo-rotated')).toBeVisible();
     await expect(child.getByTestId('demo-child-removed')).toBeVisible();

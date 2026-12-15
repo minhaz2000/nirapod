@@ -23,7 +23,9 @@ import {
   type WrappedKey,
 } from './crypto';
 import type { DeviceView, InboxItem } from './relay';
+import { checkSummary, localDay, type MonthlySummary } from './summary';
 import type { Transport } from './transport';
+import { checkVoicePayload, type VoiceKind, type VoicePayload } from './voice';
 
 export type AlertEvent = 'low_sugar' | 'emergency_999';
 
@@ -33,6 +35,25 @@ export interface FamilyAlert {
   at: number;
   location?: { lat: number; lng: number };
   seen: boolean;
+}
+
+/** "Running low" notice about one of the parent's medicines (what the family's phones receive). */
+export interface RefillNotice {
+  id: string;
+  brand: string;
+  strength: string;
+  daysLeft: number;
+  at: number;
+  seen: boolean;
+}
+
+/** A voice reminder this member sent (the audio itself is not kept here). */
+export interface SentVoice {
+  rid: string;
+  time: string;
+  kind: VoiceKind;
+  seconds: number;
+  sentAt: number;
 }
 
 export interface Member {
@@ -62,6 +83,9 @@ export interface FamilyState {
   members?: Record<string, Member>;
   shareLocation?: boolean;
   lastCheckinSentAt?: number;
+  /** Days ("YYYY-MM-DD") the parent tapped "I'm fine today" (for the monthly summary; last ~2 months). */
+  checkinDays?: string[];
+  lastSummarySentAt?: number;
   // Member's phone
   myName?: string;
   parentLabel?: string;
@@ -69,6 +93,9 @@ export interface FamilyState {
   lastCheckinAt?: number;
   alerts?: FamilyAlert[];
   keyChangedAt?: number;
+  sentVoices?: SentVoice[];
+  refills?: RefillNotice[];
+  summaries?: MonthlySummary[];
 }
 
 /** What a join request carries (sealed with the family key, so the relay cannot read it). */
@@ -88,6 +115,9 @@ export const auth = (s: Pick<FamilyState, 'familyId' | 'deviceId' | 'token'>) =>
 
 const MAX_OLD_KEYS = 2;
 const MAX_ALERTS = 20;
+const MAX_REFILLS = 10;
+const MAX_SUMMARIES = 3;
+const MAX_CHECKIN_DAYS = 62;
 
 function clip(text: string, n: number) {
   return text.trim().replace(/\s+/g, ' ').slice(0, n);
@@ -217,7 +247,9 @@ async function sendSealed(t: Transport, s: FamilyState, type: string, payload: u
 
 export async function sendCheckin(t: Transport, s: FamilyState, now = Date.now()): Promise<FamilyState> {
   await sendSealed(t, s, 'checkin', { at: now });
-  return { ...s, lastCheckinSentAt: now };
+  const day = localDay(now);
+  const days = [day, ...(s.checkinDays ?? []).filter((d) => d !== day)].slice(0, MAX_CHECKIN_DAYS);
+  return { ...s, lastCheckinSentAt: now, checkinDays: days };
 }
 
 export async function setCheckinDeadline(t: Transport, s: FamilyState, deadline: string): Promise<FamilyState> {
@@ -246,18 +278,118 @@ export async function sendAlert(t: Transport, s: FamilyState, payload: AlertPayl
   return sendSealed(t, s, 'alert', payload);
 }
 
+/** The parent's device (members send voice reminders only to it). */
+export async function parentDeviceId(t: Transport, s: FamilyState): Promise<string> {
+  const p = (await listDevices(t, s)).find((d) => d.role === 'parent');
+  if (!p) throw new Error('no parent device');
+  return p.id;
+}
+
+/** Member: sends a recorded voice reminder (sealed) to the parent's phone only. */
+export async function sendVoice(t: Transport, s: FamilyState, v: VoicePayload, now = Date.now()): Promise<FamilyState> {
+  if (s.role !== 'member') throw new Error('members send voice reminders');
+  const ok = checkVoicePayload(v);
+  if (!ok) throw new Error('bad voice reminder');
+  await sendSealed(t, s, 'voice', ok, await parentDeviceId(t, s));
+  const sent: SentVoice = { rid: ok.rid, time: ok.time, kind: ok.kind, seconds: ok.seconds, sentAt: now };
+  return { ...s, sentVoices: [sent, ...(s.sentVoices ?? []).filter((x) => x.rid !== ok.rid)] };
+}
+
+/** Member: asks the parent's phone to delete one of this member's voice reminders. */
+export async function deleteVoice(t: Transport, s: FamilyState, rid: string): Promise<FamilyState> {
+  await sendSealed(t, s, 'voice-del', { rid }, await parentDeviceId(t, s));
+  return { ...s, sentVoices: (s.sentVoices ?? []).filter((x) => x.rid !== rid) };
+}
+
+export interface RefillPayload {
+  brand: string;
+  strength: string;
+  daysLeft: number;
+  at: number;
+}
+
+/** Parent: tells the family one medicine is running low (name, strength and days left only). */
+export async function sendRefill(t: Transport, s: FamilyState, p: RefillPayload) {
+  return sendSealed(t, s, 'refill', { brand: clip(p.brand, 60), strength: clip(p.strength, 30), daysLeft: Math.max(0, Math.floor(p.daysLeft)), at: p.at });
+}
+
+/** Parent: shares the monthly summary (numbers only). */
+export async function sendSummary(t: Transport, s: FamilyState, summary: MonthlySummary, now = Date.now()): Promise<FamilyState> {
+  const ok = checkSummary(summary);
+  if (!ok) throw new Error('bad summary');
+  await sendSealed(t, s, 'summary', ok);
+  return { ...s, lastSummarySentAt: now };
+}
+
+export const markRefillsSeen = (s: FamilyState): FamilyState => ({ ...s, refills: (s.refills ?? []).map((r) => ({ ...r, seen: true })) });
+
 // ---------- receiving ----------
+
+/** A voice reminder received on the parent's phone (the caller stores the audio in IndexedDB). */
+export interface ReceivedVoice extends VoicePayload {
+  from: string;
+  fromName: string;
+  receivedAt: number;
+}
 
 export interface PollResult {
   state: FamilyState;
   /** New alerts received in this poll. */
   alerts: FamilyAlert[];
+  /** Parent's phone: new or replaced voice reminders, and removals asked by their senders. */
+  voices: ReceivedVoice[];
+  voiceRemovals: Array<{ from: string; rid: string }>;
+  /** Member's phone: new refill notices. */
+  refills: RefillNotice[];
   /** The family no longer exists on the relay or this device was removed. */
   removed: boolean;
 }
 
-async function applyItem(s: FamilyState, it: InboxItem, fresh: FamilyAlert[]): Promise<FamilyState> {
+interface Fresh {
+  alerts: FamilyAlert[];
+  voices: ReceivedVoice[];
+  voiceRemovals: Array<{ from: string; rid: string }>;
+  refills: RefillNotice[];
+}
+
+async function applyItem(s: FamilyState, it: InboxItem, fresh: Fresh): Promise<FamilyState> {
   try {
+    const sender = s.members?.[it.from];
+    if (it.type === 'voice') {
+      // Only the parent keeps voice reminders, and only from an approved family member.
+      if (s.role !== 'parent' || !sender) return s;
+      const p = checkVoicePayload(await openWithAny(s.keys, s.familyId, 'voice', it.item));
+      if (p) fresh.voices.push({ ...p, from: it.from, fromName: sender.name, receivedAt: it.at });
+      return s;
+    }
+    if (it.type === 'voice-del') {
+      if (s.role !== 'parent' || !sender) return s;
+      const p = await openWithAny<{ rid: unknown }>(s.keys, s.familyId, 'voice-del', it.item);
+      if (typeof p.rid === 'string') fresh.voiceRemovals.push({ from: it.from, rid: p.rid });
+      return s;
+    }
+    if (it.type === 'refill') {
+      if (s.role !== 'member') return s;
+      const p = await openWithAny<Record<string, unknown>>(s.keys, s.familyId, 'refill', it.item);
+      const daysLeft = Number(p.daysLeft);
+      if (typeof p.brand !== 'string' || !p.brand.trim() || !Number.isInteger(daysLeft) || daysLeft < 0 || daysLeft > 999) return s;
+      const r: RefillNotice = {
+        id: it.id,
+        brand: clip(p.brand, 60),
+        strength: typeof p.strength === 'string' ? clip(p.strength, 30) : '',
+        daysLeft,
+        at: Number(p.at) || it.at,
+        seen: false,
+      };
+      fresh.refills.push(r);
+      return { ...s, refills: [r, ...(s.refills ?? [])].slice(0, MAX_REFILLS) };
+    }
+    if (it.type === 'summary') {
+      if (s.role !== 'member') return s;
+      const p = checkSummary(await openWithAny(s.keys, s.familyId, 'summary', it.item));
+      if (p) return { ...s, summaries: [p, ...(s.summaries ?? []).filter((x) => x.month !== p.month)].slice(0, MAX_SUMMARIES) };
+      return s;
+    }
     if (it.type === 'checkin') {
       const p = await openWithAny<{ at: number }>(s.keys, s.familyId, 'checkin', it.item);
       if (typeof p.at === 'number' && (s.lastCheckinAt ?? 0) < p.at) return { ...s, lastCheckinAt: p.at };
@@ -268,7 +400,7 @@ async function applyItem(s: FamilyState, it: InboxItem, fresh: FamilyAlert[]): P
       const p = await openWithAny<AlertPayload>(s.keys, s.familyId, 'alert', it.item);
       if (p.event === 'low_sugar' || p.event === 'emergency_999') {
         const a: FamilyAlert = { id: it.id, ...alertPayload(p.event, Number(p.at) || it.at, p.location), seen: false };
-        fresh.push(a);
+        fresh.alerts.push(a);
         return { ...s, alerts: [a, ...(s.alerts ?? [])].slice(0, MAX_ALERTS) };
       }
     } else if (it.type === 'rekey') {
@@ -282,22 +414,24 @@ async function applyItem(s: FamilyState, it: InboxItem, fresh: FamilyAlert[]): P
   return s;
 }
 
+const empty = (): Fresh => ({ alerts: [], voices: [], voiceRemovals: [], refills: [] });
+
 /** Checks approval (while pending) and the inbox. Items are acknowledged so the relay deletes them. */
 export async function poll(t: Transport, s0: FamilyState): Promise<PollResult> {
   let s = s0;
   try {
     if (s.status === 'pending') {
       const me = (await listDevices(t, s)).find((d) => d.me);
-      if (me?.status !== 'approved') return { state: s, alerts: [], removed: false };
+      if (me?.status !== 'approved') return { state: s, ...empty(), removed: false };
       s = { ...s, status: 'approved' };
     }
     const { items } = await t.request<{ items: InboxItem[] }>('GET', 'inbox', auth(s));
-    const fresh: FamilyAlert[] = [];
+    const fresh = empty();
     for (const it of items) s = await applyItem(s, it, fresh);
     if (items.length) await t.request('POST', 'ack', auth(s), { ids: items.map((i) => i.id) });
-    return { state: s, alerts: fresh, removed: false };
+    return { state: s, ...fresh, removed: false };
   } catch (e) {
-    if ((e as { status?: number }).status === 401) return { state: s, alerts: [], removed: true };
+    if ((e as { status?: number }).status === 401) return { state: s, ...empty(), removed: true };
     throw e;
   }
 }

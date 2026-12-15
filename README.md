@@ -11,7 +11,7 @@ One camera screen, four protections:
 | **Medicine Safety** | Scan a medicine pack (on-device OCR) → what it is, expiry, suspicious signs, cheaper same-generic brands. Explain a printed lab report and a prescription together: double doses, interactions, allergy / pregnancy flags, plain-language explanation | ✅ built |
 | **Diabetes Companion** | Plate photo → on-device food recognition (16 Bangladeshi foods) → one-tap portion check → green / amber / red signal, personalised from 2-hour glucose readings. Full care: meal / walk / medicine / check-up reminders, glucose charts, printable doctor report, family mode, weekly summary | ✅ built (7-week trial, then a Premium stub; sugar entry and low-sugar help always free) |
 | **Private Skin Screening** | Skin photo → scabies likelihood with confidence and heatmap, on the phone only → home care / see a doctor soon / go to hospital now | ✅ built (research-prototype model, see About → Data credits) |
-| **Family Plan** | Pair a child's phone with the parent's (QR / link / 6-word code, parent approves), daily “I'm fine today” check-in, emergency alerts to family when the parent taps 999 or saves a low sugar reading (with location if the parent turns it on). End-to-end encrypted relay | ✅ step 1 built (check-in is Premium — stub, demo mode unlocks it; emergency alerts free). ⏳ voice reminders, refill alerts, monthly summary, Telegram alert, remote setup, plate sharing |
+| **Family Plan** | Pair a child's phone with the parent's (QR / link / 6-word code, parent approves), daily “I'm fine today” check-in, emergency alerts to family when the parent taps 999 or saves a low sugar reading (with location if the parent turns it on). End-to-end encrypted relay | ✅ steps 1–2 built: pairing, check-in, emergency alerts, voice reminders (child records ≤ 20 s, parent's phone plays it daily), pills-in-hand refill alerts on both phones (“Order” is only “Coming soon”), monthly summary (numbers only). Premium is a stub — demo mode unlocks it; emergency alerts are free. ⏳ Telegram alert, remote setup, plate sharing |
 
 Built for the International AI Builders Congress 2026 (Idea to Unicorn track, HealthSphere AI). Project guide and
 rules: [`CLAUDE.md`](CLAUDE.md). Model training on Kaggle: [`KAGGLE.md`](KAGGLE.md), [`notebooks/`](notebooks/).
@@ -133,6 +133,21 @@ messages say only “new item” (or “urgent”); the phone fetches and decryp
 added to the Home Screen (iOS 16.4+); while the app is open it also checks every 10 s. “Leave family” and
 “Delete all my data” delete this phone's relay records. Timing defaults are in `config/family.ts`.
 
+Step 2 items, all sealed with the family key like the rest:
+
+- **Voice reminders** (`voice`, audio limit 600 KB): a child records up to 20 s (MediaRecorder: webm/opus, or
+  mp4/aac on iPhone), picks a daily time and a label (medicine, sugar test, meal, walk, general) and sends it to the
+  parent's phone only. The parent's phone keeps the clip in IndexedDB (`voices` table) and plays it at that time while
+  Nirapod is open; if playback fails it plays the normal reminder sound, and a banner offers “Play”. The parent can
+  play, switch off or delete each one; the child can remove it (`voice-del`).
+- **Refill alerts** (`refill`): in My medicines the parent enters the pills in hand and pills per dose; every dose
+  marked taken lowers the count (un-marking gives it back). When the pills last `REFILL_WARNING_DAYS` (default 5,
+  `config/refill.ts`) or fewer, the parent's phone warns and the family's phones get “Amma's Comet 500 mg: about
+  5 days left” — medicine name, strength and days only. “Order” shows “Coming soon”: no ordering, no payment.
+- **Monthly summary** (`summary`): built on the parent's phone from its own data for this month so far — days with a
+  check-in, average glucose (stored in mmol/L, shown in each phone's unit), number of readings below 3.9 mmol/L and
+  doses marked taken — and shared on request. Numbers only; the only advice is “Show this to your doctor”.
+
 ## Deploying (Vercel)
 
 - `vercel.json` sets the build command to `npm run build:data && npm run build`, so the medicine database is
@@ -177,7 +192,7 @@ Every rule has tests in `tests/`.
 12. **Clinical thresholds live in `config/`**, each marked "needs clinician review" (or pharmacist / nutritionist review):
     `glucose.ts`, `glucose-targets.ts`, `meal-signal.ts`, `checkups.ts`, `report-ranges.ts`, `interactions.ts`,
     `allergy-groups.ts`, `medicine-test-links.ts`, `medicine-checks.ts`, `danger-signs.ts`, `portion.ts`,
-    `food-class-map.csv`, `skin-warning-signs.ts`, `family.ts`.
+    `food-class-map.csv`, `skin-warning-signs.ts`, `family.ts`, `refill.ts`.
 
 ## Project layout
 

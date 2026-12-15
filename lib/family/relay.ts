@@ -27,8 +27,11 @@ export interface RelayStore {
   smembers(key: string): Promise<string[]>;
 }
 
-/** Text items (check-in, alerts, settings, key rotation, welcome) and audio items (voice reminders, step 2). */
-export const TEXT_TYPES = ['checkin', 'alert', 'settings', 'rekey', 'welcome'] as const;
+/**
+ * Text items (check-in, alerts, settings, key rotation, welcome, refill alerts, monthly summaries, voice-reminder
+ * removals) and audio items (voice reminders). The relay sees only the type (to apply the size limit), never content.
+ */
+export const TEXT_TYPES = ['checkin', 'alert', 'settings', 'rekey', 'welcome', 'refill', 'summary', 'voice-del'] as const;
 export const AUDIO_TYPES = ['voice'] as const;
 export type ItemType = (typeof TEXT_TYPES)[number] | (typeof AUDIO_TYPES)[number];
 
