@@ -847,7 +847,9 @@
       "pregnant": "I am pregnant",
       "save": "Save profile",
       "saved": "Saved"
-    }
+    },
+    "simpleMode": "Simple mode",
+    "simpleModeHint": "Larger text and buttons everywhere. A \"Read aloud\" button appears where your phone has a voice for this language."
   },
   "about": {
     "title": "About Nirapod",
@@ -917,7 +919,7 @@
       "llmChecking": "Checking which AI service is set up…"
     },
     "familyTitle": "Family Plan",
-    "family": "For children who live away from their parents. Live now: pairing phones, the daily “I'm fine today” check-in, emergency alerts to family, voice reminders, medicine refill alerts and the monthly summary — end-to-end encrypted and opt-in. Remote setup, plate sharing and the after-visit summary are still previews.",
+    "family": "For children who live away from their parents. Live now: pairing phones, the daily “I'm fine today” check-in, emergency alerts to family, voice reminders, medicine refill alerts, the monthly summary, remote setup with simple mode, and plate sharing — end-to-end encrypted and opt-in. The after-visit summary is still a preview.",
     "familyLink": "Open the Family Plan",
     "mcpTitle": "Nirapod data for other AI assistants (MCP)",
     "mcp": "Nirapod also offers its checked medicine list, cheaper same-generic brands, duplicate-medicine check, food carbohydrates and expiry check to other AI assistants through a read-only Model Context Protocol server. It shares only public reference data — never your data — and follows the same safety rules.",
@@ -942,7 +944,7 @@
     "title": "Family Plan",
     "premium": "Premium",
     "headline": "Stay close to your parents' health, even from far away.",
-    "intro": "For children who live away from their parents. Live now: pairing phones, the “I'm fine today” check-in, emergency alerts to family (also on Telegram, if you turn it on), voice reminders, medicine refill alerts and the monthly summary. The other features below are still previews.",
+    "intro": "For children who live away from their parents. Live now: pairing phones, the “I'm fine today” check-in, emergency alerts to family (also on Telegram, if you turn it on), voice reminders, medicine refill alerts, the monthly summary, remote setup with simple mode, and plate sharing. The after-visit summary is still a preview.",
     "featuresTitle": "What the Family Plan does",
     "status": {
       "progress": "In progress",
@@ -961,7 +963,7 @@
       },
       "remote": {
         "title": "Remote setup and simple mode",
-        "desc": "The child sets up medicines and reminders from their own phone; parents get large buttons, large text and read-aloud."
+        "desc": "The child suggests a reminder time for a medicine already saved on the parent's phone, or simple mode on/off. Nothing changes until the parent taps Accept on their own phone, and the dose text is never edited. Simple mode: large text, large buttons and read-aloud where the phone has a Bangla voice."
       },
       "refill": {
         "title": "Medicine refill alerts",
@@ -973,7 +975,7 @@
       },
       "plate": {
         "title": "Plate sharing with encouragement",
-        "desc": "The child sees the parent's meal signal and sends a one-tap note of encouragement."
+        "desc": "After a plate scan the parent may share the food names and the signal colour (the photo only if they choose, made small). The child replies with one of 4 emoji and a short kind message."
       },
       "visit": {
         "title": "After-visit summary",
@@ -1078,11 +1080,11 @@
     "free": "Skin screening, Medicine Safety and Emergency are free. In the Diabetes Companion, the plate signal, blood sugar entry and low-sugar help stay free after the trial.",
     "homeCard": {
       "title": "Family Plan",
-      "desc": "For children who live away from their parents — pair phones, daily check-in, emergency alerts, voice reminders and refill alerts",
+      "desc": "For children who live away from their parents — pair phones, daily check-in, emergency alerts, voice reminders, refill alerts, remote setup and plate sharing",
       "badge": "New"
     },
     "moreLink": "Family Plan",
-    "moreDesc": "Help your parents from far away: pair phones, daily check-in, emergency alerts, voice reminders and refill alerts.",
+    "moreDesc": "Help your parents from far away: pair phones, daily check-in, emergency alerts, voice reminders, refill alerts, remote setup and plate sharing.",
     "openLive": "Use it now",
     "hub": {
       "title": "Your family",
@@ -1096,7 +1098,7 @@
       "childHint": "Open the link or scan the QR code shown on your parent's phone, or type the 6 words.",
       "failed": "Something went wrong. Please check the internet and try again.",
       "forget": "Remove family data from this phone",
-      "premiumLocked": "The daily check-in, voice reminders, refill alerts to family and the monthly summary are part of Premium, which cannot be bought yet. Turn on demo mode in Settings to try them. Emergency alerts to family are always free.",
+      "premiumLocked": "The daily check-in, voice reminders, refill alerts to family, the monthly summary, remote setup and plate sharing are part of Premium, which cannot be bought yet. Turn on demo mode in Settings to try them. Emergency alerts to family are always free.",
       "emergencyFree": "Emergency alerts to family are free for everyone.",
       "checkinWhere": "Your “I'm fine today” button is on the home screen.",
       "keyChanged": "The family key was changed.",
@@ -1114,7 +1116,7 @@
       },
       "requests": {
         "title": "Waiting for your approval",
-        "body": "Approve only phones you know. An approved phone sees your check-ins, emergency alerts, refill alerts and monthly summaries, and can send you voice reminders.",
+        "body": "Approve only phones you know. An approved phone sees your check-ins, emergency alerts, refill alerts, monthly summaries, the names of your saved medicines and the plates you choose to share, and can send you voice reminders and suggestions (nothing changes until you accept).",
         "unknown": "Unknown phone (it does not have your family invite)",
         "approve": "Approve",
         "reject": "Reject"
@@ -1248,7 +1250,10 @@
       "medicine": "Sample medicine: Comet 500 mg · 1+0+1",
       "pillsStart": "Pills in hand: {pills}",
       "takeDose": "Mark a dose taken",
-      "summaryShare": "Share this month's summary"
+      "summaryShare": "Share this month's summary",
+      "reminderTimes": "{brand} reminders: {times} (dose as written: {dose})",
+      "simpleOnParent": "Simple mode is on (on this simulated phone).",
+      "plateShare": "Share a sample plate"
     },
     "voice": {
       "title": "Voice reminders",
@@ -1360,6 +1365,72 @@
       "smsHint": "SMS alerts are planned. No SMS is sent today.",
       "free": "Telegram alerts are part of emergency alerts: free for everyone.",
       "open": "Open in Telegram"
+    },
+    "remote": {
+      "childTitle": "Suggest a change on {parent}'s phone",
+      "childIntro": "Pick one of {parent}'s saved medicines and a new reminder time. {parent} sees your suggestion and decides — nothing changes until they tap Accept. The dose stays exactly as written on the prescription.",
+      "noMeds": "No saved medicines from {parent} yet. They appear here once {parent} adds medicines from a prescription on their phone.",
+      "medicine": "Medicine",
+      "pickMedicine": "Choose a medicine",
+      "doseAsWritten": "Dose as written: {dose} (cannot be changed here)",
+      "whichReminder": "Which reminder to move",
+      "firstReminder": "This medicine has no reminder time yet. Suggest one.",
+      "newTime": "New reminder time",
+      "send": "Send to {parent} to accept",
+      "simpleTitle": "Simple mode",
+      "simpleHint": "Larger text and buttons, and read-aloud where the phone has a voice.",
+      "simpleOn": "Suggest: turn on",
+      "simpleOff": "Suggest: turn off",
+      "sentWaiting": "Sent. Waiting for {parent} to accept.",
+      "failed": "Could not send. Please check the internet and try again.",
+      "result": {
+        "waiting": "waiting",
+        "accepted": "accepted",
+        "declined": "declined",
+        "stale": "not applied (the medicine changed on their phone)"
+      },
+      "describeSimpleOn": "turn simple mode on",
+      "describeSimpleOff": "turn simple mode off",
+      "describeMove": "move the {from} reminder for {medicine} to {time}",
+      "describeFirst": "add a {time} reminder for {medicine}",
+      "parentTitle": "Suggestions from your family",
+      "parentIntro": "Nothing changes until you tap Accept. Only the reminder time changes; the dose stays as written on your prescription.",
+      "doseUnchanged": "Dose as written: {dose} — not changed.",
+      "notSaved": "This medicine is no longer saved on your phone.",
+      "unknownMedicine": "a medicine",
+      "accept": "Accept",
+      "decline": "Decline",
+      "notify": "{name} sent a suggestion. Open Family to accept or decline."
+    },
+    "plate": {
+      "shareIntro": "Share this plate with your family?",
+      "includePhoto": "Include the photo (made small)",
+      "share": "Share with family",
+      "sharePrivacy": "Only the food names and the signal colour are shared (and the photo if you tick the box), encrypted on this phone.",
+      "shared": "Shared with your family.",
+      "failed": "Could not send. Please check the internet and try again.",
+      "feedTitle": "{parent}'s plates",
+      "plateLine": "{parent}'s plate: {foods}",
+      "noFoods": "no food named",
+      "photoAlt": "Photo of {parent}'s plate",
+      "youReacted": "You sent {emoji} {message}",
+      "reactTitle": "Send a little encouragement",
+      "emoji": {
+        "0": "Clapping hands",
+        "1": "Heart",
+        "2": "Strong arm",
+        "3": "Smile"
+      },
+      "messages": {
+        "wellDone": "Well done!",
+        "looksGood": "Looks tasty!",
+        "proud": "Proud of you!",
+        "thanks": "Thanks for sharing!"
+      },
+      "reactSend": "Send to {parent}",
+      "reactionsTitle": "Your family reacted",
+      "reactionLine": "{name}: {emoji} {message}",
+      "notify": "{parent} shared a plate with you."
     }
   },
   "assistant": {
@@ -1563,5 +1634,8 @@
       },
       "source": "Fallback adult reference range from config/report-ranges.ts (needs clinician review). It ignores sex, age and pregnancy."
     }
+  },
+  "simple": {
+    "readAloud": "Read aloud"
   }
 }

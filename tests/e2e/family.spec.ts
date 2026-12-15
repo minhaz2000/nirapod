@@ -29,8 +29,8 @@ for (const locale of ['en', 'bn'] as const) {
     for (const [i, id] of IDS.entries()) {
       const card = page.getByTestId(`family-card-${id}`);
       const n = i + 1;
-      const live = [1, 2, 4, 5, 8].includes(n);
-      await expect(card.getByTestId('family-status')).toHaveText(live ? x.live : n === 3 ? x.progress : x.soon);
+      const live = n !== 7;
+      await expect(card.getByTestId('family-status')).toHaveText(live ? x.live : x.soon);
       expect((await card.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       await expect(card.locator('svg')).toHaveCount(1); // inline SVG icon
       if (live) {
@@ -81,7 +81,7 @@ test('at 360 px the two phones stack and nothing scrolls sideways', async ({ pag
   await page.setViewportSize({ width: 360, height: 740 });
   await page.goto('/bn/family');
   await noHorizontalScroll(page);
-  await page.getByTestId('family-card-remote').click();
+  await page.getByTestId('family-card-visit').click();
   const parent = (await page.getByTestId('phone-parent').boundingBox())!;
   const child = (await page.getByTestId('phone-child').boundingBox())!;
   expect(child.y).toBeGreaterThanOrEqual(parent.y + parent.height - 1);
@@ -93,7 +93,7 @@ test('at 360 px the two phones stack and nothing scrolls sideways', async ({ pag
 
 test('reachable from the home card, the About page and the More tab', async ({ page }) => {
   await page.goto('/en');
-  await expect(page.getByTestId('home-family-card')).toContainText('For children who live away from their parents — pair phones, daily check-in, emergency alerts, voice reminders and refill alerts');
+  await expect(page.getByTestId('home-family-card')).toContainText('For children who live away from their parents — pair phones, daily check-in, emergency alerts, voice reminders, refill alerts, remote setup and plate sharing');
   await page.getByTestId('home-family-card').click();
   await expect(page).toHaveURL(/\/en\/family$/);
 

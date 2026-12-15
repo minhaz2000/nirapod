@@ -3,7 +3,7 @@
  * Every function takes the current state and returns the next one (the caller saves it in IndexedDB, or keeps it in
  * memory in demo mode). Everything sent is sealed with the family key first (lib/family/crypto.ts).
  */
-import { CHECKIN_DEADLINE_DEFAULT } from '@/config/family';
+import { CHECKIN_DEADLINE_DEFAULT, PLATE_MAX_KEPT, REMOTE_MAX_PENDING } from '@/config/family';
 import { parseHHMM } from './checkin';
 import {
   newDeviceKeyPair,
@@ -23,6 +23,8 @@ import {
   type WrappedKey,
 } from './crypto';
 import type { DeviceView, InboxItem } from './relay';
+import { checkPlate, checkReaction, type PlatePayload, type ReactionEmoji, type ReactionMessage } from './plate';
+import { checkMeds, checkProposal, medsFingerprint, type MedOption, type PendingProposal, type Proposal, type ProposalBody, type ProposalResult, type SentProposal } from './remote';
 import { checkSummary, localDay, type MonthlySummary } from './summary';
 import type { Transport } from './transport';
 import { checkVoicePayload, type VoiceKind, type VoicePayload } from './voice';
@@ -56,6 +58,26 @@ export interface SentVoice {
   sentAt: number;
 }
 
+/** Member's phone: a plate the parent shared, and this member's reaction once sent. */
+export interface ReceivedPlate extends PlatePayload {
+  id: string;
+  at: number;
+  seen: boolean;
+  reacted?: { emoji: ReactionEmoji; msg: ReactionMessage };
+}
+
+/** Parent's phone: a family member's reaction to a shared plate. */
+export interface ReceivedReaction {
+  id: string;
+  from: string;
+  fromName: string;
+  sid: string;
+  emoji: ReactionEmoji;
+  msg: ReactionMessage;
+  at: number;
+  seen: boolean;
+}
+
 export interface Member {
   name: string;
   pub: JsonWebKey;
@@ -86,6 +108,13 @@ export interface FamilyState {
   /** Days ("YYYY-MM-DD") the parent tapped "I'm fine today" (for the monthly summary; last ~2 months). */
   checkinDays?: string[];
   lastSummarySentAt?: number;
+  /** Fingerprint of the medicine list last shared for remote setup (re-shared only when it changes). */
+  medsShared?: string;
+  /** Remote-setup proposals waiting for the parent's Accept / Decline. */
+  proposals?: PendingProposal[];
+  /** Plates shared, and the family's reactions to them. */
+  sharedPlates?: Array<{ sid: string; at: number }>;
+  reactions?: ReceivedReaction[];
   // Member's phone
   myName?: string;
   parentLabel?: string;
@@ -96,6 +125,10 @@ export interface FamilyState {
   sentVoices?: SentVoice[];
   refills?: RefillNotice[];
   summaries?: MonthlySummary[];
+  /** The parent's saved medicines (name, strength, dose text as written, reminder times) for proposals. */
+  meds?: MedOption[];
+  sentProposals?: SentProposal[];
+  plates?: ReceivedPlate[];
 }
 
 /** What a join request carries (sealed with the family key, so the relay cannot read it). */
@@ -118,6 +151,8 @@ const MAX_ALERTS = 20;
 const MAX_REFILLS = 10;
 const MAX_SUMMARIES = 3;
 const MAX_CHECKIN_DAYS = 62;
+const MAX_SENT_PROPOSALS = 20;
+const MAX_REACTIONS = 20;
 
 function clip(text: string, n: number) {
   return text.trim().replace(/\s+/g, ' ').slice(0, n);
@@ -323,6 +358,66 @@ export async function sendSummary(t: Transport, s: FamilyState, summary: Monthly
 
 export const markRefillsSeen = (s: FamilyState): FamilyState => ({ ...s, refills: (s.refills ?? []).map((r) => ({ ...r, seen: true })) });
 
+// ---------- remote setup (Premium) ----------
+
+/** Parent: shares the list of saved medicines a child may propose reminder times for (only when it changed). */
+export async function shareMeds(t: Transport, s: FamilyState, meds: MedOption[]): Promise<FamilyState> {
+  if (s.role !== 'parent') throw new Error('the parent shares the medicine list');
+  const fp = medsFingerprint(meds);
+  if (fp === s.medsShared || !Object.keys(s.members ?? {}).length) return s;
+  await sendSealed(t, s, 'meds', { meds });
+  return { ...s, medsShared: fp };
+}
+
+/** Member: proposes a change; it reaches the parent's phone only, where nothing happens until they tap Accept. */
+export async function sendProposal(t: Transport, s: FamilyState, body: ProposalBody, label: string, now = Date.now()): Promise<FamilyState> {
+  if (s.role !== 'member') throw new Error('members propose changes');
+  const p = checkProposal({ ...body, pid: randomId(), at: now });
+  if (!p) throw new Error('bad proposal');
+  await sendSealed(t, s, 'proposal', p, await parentDeviceId(t, s));
+  const sent: SentProposal = { p, label: clip(label, 100) };
+  return { ...s, sentProposals: [sent, ...(s.sentProposals ?? [])].slice(0, MAX_SENT_PROPOSALS) };
+}
+
+/**
+ * Parent: answers a proposal (the caller has already applied an accepted one on this phone) and tells its sender.
+ * The proposal leaves the waiting list either way.
+ */
+export async function answerProposal(t: Transport, s: FamilyState, pid: string, result: ProposalResult): Promise<FamilyState> {
+  const pending = (s.proposals ?? []).find((x) => x.p.pid === pid);
+  const next = { ...s, proposals: (s.proposals ?? []).filter((x) => x.p.pid !== pid) };
+  if (pending && s.members?.[pending.from]) {
+    try {
+      await sendSealed(t, next, 'proposal-result', { pid, result }, pending.from);
+    } catch {
+      /* offline: the change (if accepted) is already applied here; the child just won't see the answer */
+    }
+  }
+  return next;
+}
+
+// ---------- plate sharing (Premium) ----------
+
+/** Parent: shares one plate (food names, signal colour, optional small photo) with every approved member. */
+export async function sharePlate(t: Transport, s: FamilyState, plate: PlatePayload, now = Date.now()): Promise<FamilyState> {
+  if (s.role !== 'parent') throw new Error('the parent shares plates');
+  const ok = checkPlate(plate);
+  if (!ok) throw new Error('bad plate');
+  await sendSealed(t, s, 'plate', ok);
+  return { ...s, sharedPlates: [{ sid: ok.sid, at: now }, ...(s.sharedPlates ?? []).filter((x) => x.sid !== ok.sid)].slice(0, PLATE_MAX_KEPT) };
+}
+
+/** Member: reacts to a shared plate with one emoji and one preset message (sent to the parent's phone only). */
+export async function sendReaction(t: Transport, s: FamilyState, sid: string, emoji: ReactionEmoji, msg: ReactionMessage, now = Date.now()): Promise<FamilyState> {
+  const ok = checkReaction({ sid, emoji, msg, at: now });
+  if (!ok) throw new Error('bad reaction');
+  await sendSealed(t, s, 'reaction', ok, await parentDeviceId(t, s));
+  return { ...s, plates: (s.plates ?? []).map((p) => (p.sid === sid ? { ...p, seen: true, reacted: { emoji, msg } } : p)) };
+}
+
+export const markPlatesSeen = (s: FamilyState): FamilyState => ({ ...s, plates: (s.plates ?? []).map((p) => ({ ...p, seen: true })) });
+export const markReactionsSeen = (s: FamilyState): FamilyState => ({ ...s, reactions: (s.reactions ?? []).map((r) => ({ ...r, seen: true })) });
+
 // ---------- receiving ----------
 
 /** A voice reminder received on the parent's phone (the caller stores the audio in IndexedDB). */
@@ -341,6 +436,10 @@ export interface PollResult {
   voiceRemovals: Array<{ from: string; rid: string }>;
   /** Member's phone: new refill notices. */
   refills: RefillNotice[];
+  /** Parent's phone: new remote-setup proposals and plate reactions. Member's phone: new shared plates. */
+  proposals: PendingProposal[];
+  reactions: ReceivedReaction[];
+  plates: ReceivedPlate[];
   /** The family no longer exists on the relay or this device was removed. */
   removed: boolean;
 }
@@ -350,11 +449,51 @@ interface Fresh {
   voices: ReceivedVoice[];
   voiceRemovals: Array<{ from: string; rid: string }>;
   refills: RefillNotice[];
+  proposals: PendingProposal[];
+  reactions: ReceivedReaction[];
+  plates: ReceivedPlate[];
 }
 
-async function applyItem(s: FamilyState, it: InboxItem, fresh: Fresh): Promise<FamilyState> {
+/** Items a member accepts only from the parent's device. */
+const FROM_PARENT_ONLY = ['meds', 'proposal-result', 'plate'];
+
+async function applyItem(s: FamilyState, it: InboxItem, fresh: Fresh, parentId: string | null): Promise<FamilyState> {
   try {
     const sender = s.members?.[it.from];
+    if (FROM_PARENT_ONLY.includes(it.type) && (s.role !== 'member' || it.from !== parentId)) return s;
+    if (it.type === 'meds') {
+      const meds = checkMeds(await openWithAny(s.keys, s.familyId, 'meds', it.item));
+      return meds ? { ...s, meds } : s;
+    }
+    if (it.type === 'proposal-result') {
+      const p = await openWithAny<{ pid: unknown; result: unknown }>(s.keys, s.familyId, 'proposal-result', it.item);
+      if (typeof p.pid !== 'string' || !['accepted', 'declined', 'stale'].includes(p.result as string)) return s;
+      return { ...s, sentProposals: (s.sentProposals ?? []).map((x) => (x.p.pid === p.pid ? { ...x, result: p.result as ProposalResult } : x)) };
+    }
+    if (it.type === 'plate') {
+      const p = checkPlate(await openWithAny(s.keys, s.familyId, 'plate', it.item));
+      if (!p) return s;
+      const plate: ReceivedPlate = { ...p, id: it.id, at: it.at, seen: false };
+      fresh.plates.push(plate);
+      return { ...s, plates: [plate, ...(s.plates ?? []).filter((x) => x.sid !== p.sid)].slice(0, PLATE_MAX_KEPT) };
+    }
+    if (it.type === 'proposal') {
+      // Only the parent's phone keeps proposals, and only from an approved family member. Nothing is applied here.
+      if (s.role !== 'parent' || !sender) return s;
+      const p: Proposal | null = checkProposal(await openWithAny(s.keys, s.familyId, 'proposal', it.item));
+      if (!p || (s.proposals ?? []).some((x) => x.p.pid === p.pid)) return s;
+      const pending: PendingProposal = { p, from: it.from, fromName: sender.name, receivedAt: it.at };
+      fresh.proposals.push(pending);
+      return { ...s, proposals: [...(s.proposals ?? []), pending].slice(-REMOTE_MAX_PENDING) };
+    }
+    if (it.type === 'reaction') {
+      if (s.role !== 'parent' || !sender) return s;
+      const p = checkReaction(await openWithAny(s.keys, s.familyId, 'reaction', it.item));
+      if (!p) return s;
+      const r: ReceivedReaction = { id: it.id, from: it.from, fromName: sender.name, ...p, seen: false };
+      fresh.reactions.push(r);
+      return { ...s, reactions: [r, ...(s.reactions ?? [])].slice(0, MAX_REACTIONS) };
+    }
     if (it.type === 'voice') {
       // Only the parent keeps voice reminders, and only from an approved family member.
       if (s.role !== 'parent' || !sender) return s;
@@ -414,7 +553,7 @@ async function applyItem(s: FamilyState, it: InboxItem, fresh: Fresh): Promise<F
   return s;
 }
 
-const empty = (): Fresh => ({ alerts: [], voices: [], voiceRemovals: [], refills: [] });
+const empty = (): Fresh => ({ alerts: [], voices: [], voiceRemovals: [], refills: [], proposals: [], reactions: [], plates: [] });
 
 /** Checks approval (while pending) and the inbox. Items are acknowledged so the relay deletes them. */
 export async function poll(t: Transport, s0: FamilyState): Promise<PollResult> {
@@ -427,7 +566,9 @@ export async function poll(t: Transport, s0: FamilyState): Promise<PollResult> {
     }
     const { items } = await t.request<{ items: InboxItem[] }>('GET', 'inbox', auth(s));
     const fresh = empty();
-    for (const it of items) s = await applyItem(s, it, fresh);
+    // A member checks who the parent's device is only when an item that must come from it arrived.
+    const parentId = s.role === 'member' && items.some((i) => FROM_PARENT_ONLY.includes(i.type)) ? await parentDeviceId(t, s).catch(() => null) : null;
+    for (const it of items) s = await applyItem(s, it, fresh, parentId);
     if (items.length) await t.request('POST', 'ack', auth(s), { ids: items.map((i) => i.id) });
     return { state: s, ...fresh, removed: false };
   } catch (e) {

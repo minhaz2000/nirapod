@@ -17,6 +17,7 @@ import type { DiabetesProfile, Meal } from '@/lib/store/db';
 import { addMeal, patternsFor } from '@/lib/store/diabetes';
 import PortionConfirm, { type PendingPortion } from './PortionConfirm';
 import SignalCard from './SignalCard';
+import { SharePlateButton } from '@/components/family/PlateShare';
 import { useFoodName } from './useFoodName';
 
 interface Props {
@@ -214,7 +215,13 @@ export default function MealCheck({ personId, profile, demo, onSaved }: Props) {
         </>
       )}
 
-      {step.k === 'result' && <SignalCard meal={step.meal} dueAt={step.dueAt} onAgain={reset} />}
+      {step.k === 'result' && (
+        <>
+          <SignalCard meal={step.meal} dueAt={step.dueAt} onAgain={reset} />
+          {/* Family Plan (Premium): food photos only — the skin page has no share button. */}
+          <SharePlateButton meal={step.meal} hasPhoto={!!analysis} getPhoto={() => bitmapRef.current} />
+        </>
+      )}
     </section>
   );
 }
