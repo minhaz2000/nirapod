@@ -181,6 +181,7 @@ describe('e2e reference numbers belong to the shipped model', () => {
     expect(ref.model.sha256).toBe(createHash('sha256').update(readFileSync('public/models/skin.onnx')).digest('hex'));
     expect(ref.model.min_confidence).toBe(REAL.min_confidence);
     expect(ref.model.temperature).toBe(REAL.temperature);
+    expect(ref.model.version).toBe(REAL.version);
   });
   it('the fixtures cover a label, a clear not-sure and a near-threshold not-sure', () => {
     expect(ref.images['synthetic-scabies.png'].decision).toBe('scabies');

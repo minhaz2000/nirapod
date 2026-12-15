@@ -2,7 +2,7 @@
  "note": "Reference outputs of public/models/skin.onnx from Python onnxruntime (scripts/skin-reference.py) for synthetic 224x224 images (drawn shapes, not patient photos). Used by tests/e2e/skin.spec.ts.",
  "model": {
   "sha256": "de5e7690162520eed58161922a8198f1ee3fd26ea8682fcae190facf21a7f17b",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "min_confidence": 0.7,
   "temperature": 0.873983
  },
