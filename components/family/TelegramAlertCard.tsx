@@ -257,8 +257,8 @@ export default function TelegramAlertCard() {
         </>
       )}
 
-      <div className="flex items-center justify-between gap-2 rounded-xl border-2 border-slate-300 bg-slate-50 p-3" data-testid="sms-option">
-        <label className="flex items-start gap-3 text-slate-600">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-slate-300 bg-slate-50 p-3" data-testid="sms-option">
+        <label className="flex min-w-0 items-start gap-3 text-slate-600">
           <input type="checkbox" disabled data-testid="sms-switch" className="mt-1 size-6 shrink-0" />
           <span>
             <span className="block font-semibold">{t('sms')}</span>

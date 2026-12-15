@@ -235,6 +235,14 @@ async function fakeVoices(page: Page, langs: string[]) {
       removeEventListener: () => undefined,
     };
     Object.defineProperty(window, 'speechSynthesis', { value: synth, configurable: true });
+    // The real utterance only accepts real voices; a plain stand-in keeps lang, text and voice.
+    class FakeUtterance {
+      lang = '';
+      rate = 1;
+      voice: unknown = null;
+      constructor(public text: string) {}
+    }
+    Object.defineProperty(window, 'SpeechSynthesisUtterance', { value: FakeUtterance, configurable: true });
   }, langs);
 }
 
@@ -265,9 +273,12 @@ test('simple mode read-aloud: only with a Bangla voice for Bangla; never an Engl
 
   await fakeVoices(b.page, ['en-US', 'bn-BD']);
   const card = await demoPlate(b.page, 'bn');
+  await noSideScroll(b.page); // simple mode (125 %) still fits the phone
   const button = card.getByTestId('read-aloud');
   await expect(button).toHaveText('পড়ে শোনান');
   expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  // The fixed emergency bar stays on top at the bottom of the screen (rule 11): bring the button to the middle first.
+  await button.evaluate((el) => el.scrollIntoView({ block: 'center' }));
   await button.click();
   const spoken = await b.page.evaluate(() => (window as unknown as { __spoken: string[] }).__spoken);
   expect(spoken).toHaveLength(1);
