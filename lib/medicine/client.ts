@@ -119,6 +119,8 @@ export class VisionError extends Error {
   }
 }
 
+export const VISION_TIMEOUT_MS = 32_000;
+
 /** Reads a pack photo with the vision model (after consent). Throws a VisionFailure string on any problem. */
 export async function readPackWithAi(image: { base64: string; mediaType: 'image/jpeg' }): Promise<VisionPackFields> {
   let res: Response;
@@ -127,9 +129,12 @@ export async function readPackWithAi(image: { base64: string; mediaType: 'image/
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ image: image.base64, mediaType: image.mediaType }),
+      // The server gives up after 28 s; never leave the user waiting longer than this before reading on the phone.
+      signal: AbortSignal.timeout(VISION_TIMEOUT_MS),
     });
-  } catch {
-    throw new VisionError('offline', 'network');
+  } catch (err) {
+    const timedOut = err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
+    throw new VisionError(timedOut ? 'failed' : 'offline', timedOut ? 'timeout' : 'network');
   }
   const json = (await res.json().catch(() => ({}))) as { fields?: VisionPackFields; reason?: string };
   const reason = json.reason ?? `http_${res.status}`;

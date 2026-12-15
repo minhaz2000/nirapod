@@ -14,6 +14,12 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
 const MAX_BASE64 = 6_000_000;
+/**
+ * A person is waiting on the scan screen: each model gets 15 s and all models together 28 s (overloaded models are
+ * skipped for the next fallback). After that the app reads the pack on the phone instead (it waits at most 32 s).
+ */
+const MODEL_TIMEOUT_MS = 15_000;
+const TOTAL_BUDGET_MS = 28_000;
 const MEDIA_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
 type MediaType = (typeof MEDIA_TYPES)[number];
 
@@ -96,9 +102,15 @@ export async function POST(req: NextRequest) {
     image: { base64: image, mediaType },
     schema: SCHEMA,
     maxTokens: 3000,
+    timeoutMs: MODEL_TIMEOUT_MS,
+    budgetMs: TOTAL_BUDGET_MS,
   });
   if (!result.ok) {
     // The reason (e.g. invalid_model, quota) is shown to the user as "AI reading unavailable" and logged above.
+    // Overloaded / timed out → 503 so the app moves on to reading on the phone at once.
+    if (result.error === 'timeout' || result.error === 'network') {
+      return NextResponse.json({ error: 'unavailable', reason: result.error }, { status: 503 });
+    }
     return result.error === 'quota'
       ? NextResponse.json({ error: 'busy', reason: result.error }, { status: 429 })
       : NextResponse.json({ error: 'failed', reason: result.error }, { status: 502 });

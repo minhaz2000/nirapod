@@ -19,7 +19,16 @@ import {
 import type { ScoredCandidate } from '@/lib/medicine/identify';
 import { preselectProduct } from '@/lib/medicine/pick';
 import type { BrandMatch, Product } from '@/lib/medicine/repo';
-import { evidenceFromReading, isUsefulPackText, mergeReadings, readPack, readingFromVision, type PackReading } from '@/lib/ocr/pack';
+import {
+  evidenceFromReading,
+  isUsefulPackText,
+  mergeReadings,
+  needsCarefulPass,
+  readPackPasses,
+  readingFromVision,
+  type OcrPass,
+  type PackReading,
+} from '@/lib/ocr/pack';
 import { getSettings } from '@/lib/store/settings';
 import ExpiryCard from './ExpiryCard';
 import PackResults from './PackResults';
@@ -32,14 +41,15 @@ type Step =
   | { k: 'checking' }
   | { k: 'quality'; bitmap: ImageBitmap; issues: QualityIssue[]; side: Side }
   | { k: 'consent'; bitmap: ImageBitmap; side: Side }
-  | { k: 'reading'; percent?: number }
+  /** percent: on-phone OCR progress; careful: the second, slower pass on a sharpened copy of the photo. */
+  | { k: 'reading'; percent?: number; careful?: boolean }
   | { k: 'looking' }
   /** Weak match: the user must choose (top candidates or type the name) before anything else is shown. */
   | { k: 'notSure'; reading: PackReading; candidates: ScoredCandidate[] }
   /** Not in the database: said clearly, and the expiry check is still shown. */
   | { k: 'notFound'; reading: PackReading }
   /** On-phone OCR read almost nothing useful (foil glare, blur): no guesses, tips instead. */
-  | { k: 'unreadable'; reading: PackReading }
+  | { k: 'unreadable'; reading: PackReading; blurry: boolean }
   /** Typed search results. */
   | { k: 'confirm'; reading: PackReading | null; matches: BrandMatch[]; noMatchFor?: string }
   | { k: 'result'; reading: PackReading | null; product: Product; alternatives: AlternativesResponse; candidates: ScoredCandidate[] }
@@ -62,6 +72,8 @@ export default function ScanPack() {
    * is never skipped and nothing is read or uploaded until we know which question to ask.
    */
   const aiKnown = useRef<Promise<boolean> | null>(null);
+  /** Quality problems of the photo being read (blurred / too small): the "unreadable" step then says so plainly. */
+  const photoIssues = useRef<QualityIssue[]>([]);
   const [consented, setConsented] = useState<boolean | null>(null); // null = not asked in this scan yet
   const [query, setQuery] = useState('');
   const [reading, setReading] = useState<PackReading | null>(null);
@@ -92,6 +104,7 @@ export default function ScanPack() {
     const bitmap = await decodeImage(blob);
     setStep({ k: 'checking' });
     const report = checkQuality(bitmap);
+    photoIssues.current = report.issues;
     if (!report.ok) return setStep({ k: 'quality', bitmap, issues: report.issues, side });
     await proceed(bitmap, side);
   }
@@ -103,12 +116,22 @@ export default function ScanPack() {
     void read(bitmap, side, available && consented === true);
   }
 
+  /**
+   * On-phone OCR. When the first pass misses the expiry date or the name (shadows, a dim or tilted photo, a small
+   * internet image), the photo is read once more on a binarized copy with whole-row layout, and both are combined.
+   */
   async function readOnPhone(bitmap: ImageBitmap): Promise<PackReading> {
     setStep({ k: 'reading', percent: 0 });
     const [{ prepareForOcr }, { recognisePrinted }] = await Promise.all([import('@/lib/ocr/canvas'), import('@/lib/ocr/tesseract')]);
-    const { canvas } = prepareForOcr(bitmap);
-    const ocr = await recognisePrinted(canvas, (p) => setStep({ k: 'reading', percent: Math.round(p * 100) }));
-    return readPack(ocr.text, ocr.words, ocr.lines);
+    const passes: OcrPass[] = [];
+    const first = await recognisePrinted(prepareForOcr(bitmap).canvas, (p) => setStep({ k: 'reading', percent: Math.round(p * 100) }));
+    passes.push(first);
+    if (needsCarefulPass(readPackPasses(passes))) {
+      setStep({ k: 'reading', percent: 0, careful: true });
+      const { canvas } = prepareForOcr(bitmap, { binarize: true });
+      passes.push(await recognisePrinted(canvas, (p) => setStep({ k: 'reading', percent: Math.round(p * 100), careful: true }), 'table'));
+    }
+    return readPackPasses(passes);
   }
 
   async function read(bitmap: ImageBitmap, side: Side, useAi: boolean) {
@@ -136,7 +159,10 @@ export default function ScanPack() {
     }
     if (side === 'back' && reading) return addBack(r);
     setReading(r);
-    if (r.source !== 'vision' && !isUsefulPackText(r.text)) return setStep({ k: 'unreadable', reading: r });
+    if (r.source !== 'vision' && !isUsefulPackText(r.text)) {
+      const blurry = photoIssues.current.some((i) => i === 'blurry' || i === 'tooSmall');
+      return setStep({ k: 'unreadable', reading: r, blurry });
+    }
     await identify(r);
   }
 
@@ -300,7 +326,13 @@ export default function ScanPack() {
       )}
 
       {step.k === 'checking' && busy(t('steps.checking'))}
-      {step.k === 'reading' && busy(step.percent === undefined ? t('steps.readingAi') : t('steps.reading', { percent: step.percent }), step.percent)}
+      {step.k === 'reading' &&
+        busy(
+          step.percent === undefined
+            ? t('steps.readingAi')
+            : t(step.careful ? 'steps.readingCareful' : 'steps.reading', { percent: step.percent }),
+          step.percent,
+        )}
       {step.k === 'looking' && busy(t('steps.identifying'))}
 
       {step.k === 'quality' && (
@@ -405,7 +437,10 @@ export default function ScanPack() {
       {step.k === 'unreadable' && (
         <div className="space-y-3" data-testid="unreadable">
           <Notice tone="warning">
-            <p className="text-lg font-bold">{t('unreadable.title')}</p>
+            <p className="text-lg font-bold" data-testid="unreadable-title">
+              {t(step.blurry ? 'unreadable.blurryTitle' : 'unreadable.title')}
+            </p>
+            <p>{t('unreadable.nameAndExpiry')}</p>
           </Notice>
           <div className="rounded-2xl bg-white p-4 shadow-sm">
             <p className="font-semibold">{t('unreadable.tipsTitle')}</p>

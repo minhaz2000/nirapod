@@ -88,7 +88,9 @@ test('a shiny strip OCR cannot read: "We couldn\'t read this pack" with tips, no
   await expect(sp).toHaveAttribute('data-step', /unreadable|quality/, { timeout: 120_000 });
   if ((await sp.getAttribute('data-step')) === 'quality') await page.getByTestId('quality-issues').getByRole('button').nth(1).click();
   await expect(sp).toHaveAttribute('data-step', 'unreadable', { timeout: 120_000 });
-  await expect(page.getByTestId('unreadable')).toContainText("We couldn't read this pack. Try a clearer photo or type the name");
+  // The strip photo is also flagged as blurred, so the message asks for a closer, sharper photo of name and expiry.
+  await expect(page.getByTestId('unreadable-title')).toHaveText(/This photo is too blurred or too small to read|We couldn't read this pack/);
+  await expect(page.getByTestId('unreadable')).toContainText('closer, sharper photo of the side with the medicine name and the expiry date');
   await expect(page.getByTestId('unreadable')).toContainText('Shiny foil strips reflect light');
   await expect(page.getByTestId('candidate')).toHaveCount(0);
   await expect(page.getByTestId('unreadable').getByTestId('brand-search')).toBeVisible();

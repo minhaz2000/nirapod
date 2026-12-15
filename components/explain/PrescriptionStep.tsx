@@ -173,7 +173,15 @@ export default function PrescriptionStep({ ai, demo, lines, setLines, diagnosis,
 
   return (
     <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm" data-testid="rx-step">
-      <h3 className="text-lg font-bold">{t('rx.title')}</h3>
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 className="text-lg font-bold">{t('rx.title')}</h3>
+        <span className="rounded-full bg-amber-200 px-2 py-0.5 text-sm font-bold text-amber-950" data-testid="rx-beta">
+          {t('rx.betaBadge')}
+        </span>
+      </div>
+      <p className="text-sm text-amber-950" data-testid="rx-beta-note">
+        {t('rx.betaNote')}
+      </p>
       <CameraCapture label={t('rx.add')} onCapture={(f) => onPhoto(f)} />
       {demo && (
         <button

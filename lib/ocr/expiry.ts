@@ -41,9 +41,16 @@ const DATE_TOKEN = new RegExp(
   'gi',
 );
 
-/** OCR reads O for 0 and l/I for 1 inside numbers. */
+/**
+ * OCR reads O for 0 and l/I for 1 inside numbers. A slash read as "|" or "1" between month and year
+ * ("04|2028", "0412028") is put back, so the date is not lost.
+ */
 function fixDigits(s: string): string {
-  return s.replace(/(?<=\d)[oO]|[oO](?=\d)/g, '0').replace(/(?<=\d)[lI|]|[lI|](?=\d)/g, '1');
+  return s
+    .replace(/(?<=\b(?:0?[1-9]|1[0-2]))\s*\|\s*(?=(?:20)?\d{2}\b)/g, '/')
+    .replace(/(?<=\d)[oO]|[oO](?=\d)/g, '0')
+    .replace(/(?<=\d)[lI|]|[lI|](?=\d)/g, '1')
+    .replace(/\b(0[1-9]|1[0-2])1(20[2-9]\d)\b/g, '$1/$2');
 }
 
 function toYear(y: string): number {
@@ -99,30 +106,64 @@ export function parsePackDates(raw: string): PackDates {
   const tokens = dateTokens(text);
   const used = new Set<Token>();
   const result: PackDates = {};
-  const unresolved: Label[] = [];
+  // Was each date printed right after its own label on the same line? Only those are trusted as printed.
+  const sameLine: Partial<Record<'mfg' | 'exp', boolean>> = {};
+  const all = labels(text);
 
-  // 1. A date right after its label (same line, within a few characters).
-  for (const label of labels(text)) {
-    if (result[label.kind]) continue;
-    const t = tokens.find((tok) => !used.has(tok) && tok.index >= label.end && tok.index - label.end <= 3);
-    if (t) {
-      used.add(t);
-      result[label.kind] = t.date;
-    } else unresolved.push(label);
+  // Header rows ("MFG. DATE  EXP. DATE" then "06/2025  05/2027" below): labels with no date between them are a
+  // group and take the next dates in order. Without this the EXP label would take the MFG column's date.
+  const groups: Label[][] = [];
+  for (const label of all) {
+    const prev = groups.at(-1)?.at(-1);
+    const between = prev ? text.slice(prev.end, label.index) : '';
+    if (prev && between.length <= 12 && !tokens.some((t) => t.index >= prev.end && t.index < label.index)) groups.at(-1)!.push(label);
+    else groups.push([label]);
   }
 
-  // 2. Labels on one line, dates on the next ("MFG. DATE EXP. DATE" / "05/2024 04/2026"): pair in order.
+  const unresolved: Label[] = [];
+  for (const group of groups) {
+    if (group.length >= 2 && new Set(group.map((l) => l.kind)).size === group.length) {
+      const free = tokens.filter((t) => !used.has(t) && t.index >= group.at(-1)!.end);
+      group.forEach((label, i) => {
+        const t = free[i];
+        if (t && !result[label.kind]) {
+          used.add(t);
+          result[label.kind] = t.date;
+          sameLine[label.kind] = false;
+        }
+      });
+      continue;
+    }
+    // 1. A date right after its label (within a few characters; sparse OCR often puts it on the next line).
+    for (const label of group) {
+      if (result[label.kind]) continue;
+      const t = tokens.find((tok) => !used.has(tok) && tok.index >= label.end && tok.index - label.end <= 3);
+      if (t) {
+        used.add(t);
+        result[label.kind] = t.date;
+        sameLine[label.kind] = !text.slice(label.index, t.index).includes('\n');
+      } else unresolved.push(label);
+    }
+  }
+
+  // 2. Labels whose date is further away: pair in order with the dates still free.
   const pending = unresolved.filter((l) => !result[l.kind]);
   if (pending.length) {
     const free = tokens.filter((t) => !used.has(t) && t.index > pending[0]!.index);
     pending.forEach((label, i) => {
       const t = free[i];
-      if (t && !result[label.kind]) result[label.kind] = t.date;
+      if (t && !result[label.kind]) {
+        result[label.kind] = t.date;
+        sameLine[label.kind] = false;
+      }
     });
-    // Positional pairing is a guess: if it produced EXP before MFG, the columns were probably the other way round.
-    if (result.mfg && result.exp && compareDates(result.exp, result.mfg) < 0 && pending.length === 2) {
-      [result.mfg, result.exp] = [result.exp, result.mfg];
-    }
+  }
+
+  // Expiry always comes after manufacture. If a date was paired by position (not printed next to its own label on
+  // the same line) and the order is impossible, the columns were read the other way round. Two dates each printed
+  // next to their own label are kept as printed, so a real "expiry before manufacture" pack is still flagged.
+  if (result.mfg && result.exp && compareDates(result.exp, result.mfg) < 0 && !(sameLine.mfg && sameLine.exp)) {
+    [result.mfg, result.exp] = [result.exp, result.mfg];
   }
   return result;
 }
