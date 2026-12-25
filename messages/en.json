@@ -1234,7 +1234,9 @@
       "hospitalsNear": "Hospitals near {parent}",
       "seen": "I have seen this",
       "recent": "Recent alerts",
-      "sent": "Your family was alerted."
+      "sent": "Your family was alerted.",
+      "danger_sign": "Emergency guidance for danger signs was shown on {parent}'s phone at {time}.",
+      "missed_checkin": "{parent} has not said \"I'm fine\" today (as of {time})."
     },
     "notify": {
       "title": "Notifications",
@@ -1406,7 +1408,29 @@
       "smsHint": "SMS alerts are planned. No SMS is sent today.",
       "free": "Telegram alerts are part of emergency alerts: free for everyone.",
       "open": "Open in Telegram",
-      "warningDirect": "This message is NOT end-to-end encrypted by Nirapod. It passes through Nirapod's server and Telegram in plain text."
+      "warningDirect": "This message is NOT end-to-end encrypted by Nirapod. It passes through Nirapod's server and Telegram in plain text.",
+      "test": {
+        "button": "Send test message",
+        "sending": "Sending…",
+        "chatOk": "✓ {name}: Telegram accepted the test message.",
+        "chatFailed": "✗ {name}: Telegram refused it — \"{reason}\". If it says \"chat not found\" or \"bot was blocked\", that person must open the bot and press Start again (or unblock it).",
+        "webhookOk": "Bot webhook is set to this app (linking works).",
+        "webhookMissing": "The bot has no webhook: Telegram cannot send \"/start\" to Nirapod, so new links never finish. The app owner must run setWebhook (see README).",
+        "webhookOther": "The bot webhook points to another address ({host}), not this app. The app owner must run setWebhook again (see README).",
+        "webhookError": "Telegram’s last webhook error: \"{error}\".",
+        "offline": "No internet. Please try again.",
+        "rateLimited": "Too many tests. Wait a minute and try again.",
+        "notConnected": "Telegram is not connected on this server.",
+        "failed": "The test could not be sent. Please try again.",
+        "n8n": "This server sends alerts through n8n; a test message can only be sent in direct mode. Check the n8n workflow’s executions."
+      },
+      "last": {
+        "sent": "Last alert ({time}): sent to Telegram.",
+        "failed": "Last alert ({time}): Telegram refused it.",
+        "rate_limited": "Last alert ({time}): not sent — the same alert was already sent in the last 10 minutes.",
+        "not_connected": "Last alert ({time}): not sent — Telegram not connected on the server.",
+        "offline": "Last alert ({time}): not sent — no internet."
+      }
     },
     "remote": {
       "childTitle": "Suggest a change on {parent}'s phone",
@@ -1518,6 +1542,27 @@
           "member": "Here: the monthly summary {parent} shared."
         }
       }
+    },
+    "chat": {
+      "title": "Send {parent} a message",
+      "hint": "One tap sends it to your parent’s phone with a notification. Or type your own.",
+      "presets": {
+        "medicine": "{parent}, have you taken your medicine?",
+        "sugar": "Have you checked your sugar today?",
+        "callLater": "I will call you a little later",
+        "water": "Don’t forget to drink water",
+        "love": "I love you. Take care",
+        "eat": "Have you eaten?"
+      },
+      "own": "Or write your own message",
+      "send": "Send",
+      "sending": "Sending…",
+      "sent": "Sent to {parent}.",
+      "failed": "Could not send. Check the internet and try again.",
+      "from": "Message from {name}",
+      "latest": "Latest message",
+      "none": "No message yet.",
+      "seen": "OK"
     }
   },
   "assistant": {

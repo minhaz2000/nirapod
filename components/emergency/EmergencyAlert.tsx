@@ -8,6 +8,7 @@ import LocationActions from './LocationActions';
 import type { LocationApi } from './useLocation';
 import { useSignLabel } from './useSignLabel';
 import Icon from '@/components/Icon';
+import { alertDangerSign } from '@/lib/family/alerts';
 
 interface Props {
   assessment: DangerAssessment;
@@ -21,6 +22,9 @@ export default function EmergencyAlert({ assessment, location, onClose }: Props)
   const label = useSignLabel();
   const titleId = useId();
   const titleRef = useRef<HTMLHeadingElement>(null);
+
+  // Family Plan: tell paired family phones (and Telegram, if on) in the background — never delays this screen.
+  useEffect(() => alertDangerSign(), []);
 
   useEffect(() => {
     titleRef.current?.focus();

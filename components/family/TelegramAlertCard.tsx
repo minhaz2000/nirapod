@@ -13,11 +13,15 @@ import {
   addContact,
   checkLinkCode,
   createLinkCode,
+  lastTelegramAlert,
   loadTelegram,
   removeContact,
   saveTelegram,
+  sendTelegramTest,
   telegramStatus,
   type LinkCode,
+  type TelegramLast,
+  type TelegramTestResult,
   type TelegramStatus,
 } from '@/lib/telegram/local';
 
@@ -40,6 +44,8 @@ export default function TelegramAlertCard() {
   const [svg, setSvg] = useState('');
   const [copied, setCopied] = useState(false);
   const [member, setMember] = useState(false);
+  const [test, setTest] = useState<TelegramTestResult | 'busy' | null>(null);
+  const [last, setLast] = useState<TelegramLast | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -48,6 +54,7 @@ export default function TelegramAlertCard() {
       loadTelegram().then((x) => {
         if (!alive) return;
         setS(x);
+        setLast(lastTelegramAlert());
         setName((n) => n || x.displayName);
       });
     Promise.all([telegramStatus(), load()]).then(([st]) => alive && setStatus(st));
@@ -190,6 +197,30 @@ export default function TelegramAlertCard() {
                 {s.contacts.length > 0 && <p className="text-sm text-slate-700">{t('removeHint')}</p>}
               </div>
 
+              {s.contacts.length > 0 && (
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    data-testid="telegram-test"
+                    disabled={test === 'busy'}
+                    className="min-h-12 w-full rounded-xl border-2 border-teal-800 px-4 font-bold text-teal-900 disabled:opacity-60"
+                    onClick={async () => {
+                      setTest('busy');
+                      setTest(await sendTelegramTest(await loadTelegram(), locale));
+                    }}
+                  >
+                    {test === 'busy' ? t('test.sending') : t('test.button')}
+                  </button>
+                  {test && test !== 'busy' && <TestReport r={test} names={Object.fromEntries(s.contacts.map((c) => [c.chatId, c.firstName || 'Telegram']))} />}
+                  {last && (
+                    <p className="text-sm" data-testid="telegram-last" data-result={last.result}>
+                      {t(`last.${last.result}`, { time: new Date(last.at).toLocaleString(locale === 'en' ? 'en-GB' : 'bn-BD', { hour: 'numeric', minute: '2-digit', day: 'numeric', month: 'short' }) })}
+                      {last.reasons?.length ? ` — ${last.reasons.join('; ')}` : ''}
+                    </p>
+                  )}
+                </div>
+              )}
+
               {full ? (
                 <p className="text-slate-700">{t('full', { max: TELEGRAM_MAX_CONTACTS })}</p>
               ) : (
@@ -271,5 +302,43 @@ export default function TelegramAlertCard() {
       </div>
       <p className="text-sm font-semibold text-red-900">{t('free')}</p>
     </section>
+  );
+}
+
+/** What Telegram actually answered, per linked chat, and whether /start can reach this server (the webhook). */
+function TestReport({ r, names }: { r: TelegramTestResult; names: Record<string, string> }) {
+  const t = useTranslations('family.telegram.test');
+  if (r.status !== 200) {
+    const key = r.status === 0 ? 'offline' : r.status === 429 ? 'rateLimited' : r.status === 503 ? 'notConnected' : 'failed';
+    return (
+      <p role="status" className="font-semibold text-red-800" data-testid="telegram-test-result" data-ok="false" data-kind={key}>
+        {t(key)}
+      </p>
+    );
+  }
+  if (r.mode === 'n8n') {
+    return (
+      <p role="status" className="text-slate-800" data-testid="telegram-test-result" data-kind="n8n">
+        {t('n8n')}
+      </p>
+    );
+  }
+  const ok = (r.results ?? []).every((x) => x.ok);
+  return (
+    <div role="status" className="space-y-1 rounded-xl bg-slate-50 p-3 text-sm" data-testid="telegram-test-result" data-ok={String(ok)}>
+      <ul>
+        {(r.results ?? []).map((x) => (
+          <li key={x.chatId} data-testid="telegram-test-chat" data-ok={String(x.ok)} className={x.ok ? 'text-green-800' : 'font-semibold text-red-800'}>
+            {x.ok ? t('chatOk', { name: names[x.chatId] ?? 'Telegram' }) : t('chatFailed', { name: names[x.chatId] ?? 'Telegram', reason: x.reason ?? '' })}
+          </li>
+        ))}
+      </ul>
+      {r.webhook && (
+        <p data-testid="telegram-test-webhook" data-set={String(r.webhook.set)} data-ours={String(r.webhook.ours)} className={r.webhook.set && r.webhook.ours ? 'text-slate-700' : 'font-semibold text-red-800'}>
+          {!r.webhook.set ? t('webhookMissing') : !r.webhook.ours ? t('webhookOther', { host: r.webhook.host ?? '?' }) : t('webhookOk')}
+          {r.webhook.lastError ? ` ${t('webhookError', { error: r.webhook.lastError })}` : ''}
+        </p>
+      )}
+    </div>
   );
 }

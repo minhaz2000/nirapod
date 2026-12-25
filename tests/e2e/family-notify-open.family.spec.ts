@@ -58,3 +58,31 @@ test('notification deep link opens the voice message and plays it', async ({ bro
   await expect(banner).toHaveAttribute('data-played', 'voice');
   await expect(fresh).toHaveURL(/\/en\/family$/); // the item id is removed from the address bar
 });
+
+test('suggested message: one tap on the child phone → banner on the parent phone; a danger sign on the parent phone → alert on the child phone', async ({ browser, baseURL }) => {
+  test.setTimeout(120_000);
+  const parent = await phone(browser, baseURL!);
+  const child = await phone(browser, baseURL!);
+  await pairPhones(parent, child);
+
+  const preset = child.getByTestId('message-preset').first();
+  await expect(preset).toHaveAttribute('data-preset', 'medicine');
+  await expect(preset).toContainText('Amma, have you taken your medicine?');
+  await preset.click();
+  await expect(child.getByTestId('message-result')).toHaveAttribute('data-result', 'sent');
+  await child.getByTestId('message-text').fill('Coming home at 7');
+  await child.getByTestId('message-send').click();
+  await expect(child.getByTestId('message-sent-item')).toHaveCount(2);
+
+  await parent.goto('/en');
+  await expect(parent.getByTestId('banner-message').first()).toContainText('Rafi', { timeout: 25_000 });
+  await expect(parent.getByTestId('banner-message')).toHaveCount(2, { timeout: 25_000 });
+
+  // Danger sign on the parent's own phone: guidance first, the child's phone shows the family alert.
+  await parent.goto('/en/emergency');
+  await parent.getByTestId('sign-strokeFace').click();
+  await expect(parent.getByTestId('emergency-alert')).toBeVisible();
+  const alert = child.getByTestId('family-alert');
+  await expect(alert).toHaveAttribute('data-event', 'danger_sign', { timeout: 25_000 });
+  await expect(alert).not.toContainText(/face|stroke/i);
+});

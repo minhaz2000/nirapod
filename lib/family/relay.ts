@@ -46,6 +46,8 @@ export const TEXT_TYPES = [
   'proposal',
   'proposal-result',
   'reaction',
+  'message',
+  'voice-played',
 ] as const;
 export const AUDIO_TYPES = ['voice', 'plate'] as const;
 export type ItemType = (typeof TEXT_TYPES)[number] | (typeof AUDIO_TYPES)[number];

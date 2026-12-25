@@ -48,9 +48,11 @@ export async function telegramStatus(): Promise<TelegramStatus> {
   }
 }
 
-async function post<T>(path: string, s: TelegramSettings, body: unknown): Promise<{ status: number; data: T }> {
+async function post<T>(path: string, s: TelegramSettings, body: unknown, keepalive = false): Promise<{ status: number; data: T }> {
   const r = await fetch(path, {
     method: 'POST',
+    // keepalive: the request still goes out when the 999 tap sends the page to the phone's dialer.
+    keepalive,
     headers: { 'content-type': 'application/json', 'x-nirapod-device': s.deviceKey },
     body: JSON.stringify(body),
   });
@@ -106,6 +108,36 @@ export function telegramAlertBody(
 
 export type TelegramAlertResult = 'sent' | 'off' | 'failed';
 
+/** The last alert's result, kept on this phone so the Telegram card can say what happened (and why). */
+export interface TelegramLast {
+  at: number;
+  event: TelegramEvent;
+  result: 'sent' | 'failed' | 'rate_limited' | 'not_connected' | 'offline';
+  reasons?: string[];
+}
+const LAST_KEY = 'nirapod.telegram.last';
+
+export function lastTelegramAlert(): TelegramLast | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(LAST_KEY) ?? 'null') as TelegramLast | null;
+    return v && typeof v.at === 'number' ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+function rememberLast(v: TelegramLast) {
+  try {
+    localStorage.setItem(LAST_KEY, JSON.stringify(v));
+  } catch {
+    /* private mode */
+  }
+  window.dispatchEvent(new Event(TELEGRAM_CHANGED));
+}
+
+/** The 999 tap opens the dialer at once: wait for the location at most this long (a cached fix comes at once). */
+const URGENT_LOCATION_MS = 1200;
+
 export async function sendTelegramAlert(
   event: TelegramEvent,
   getLocation: () => Promise<{ lat: number; lng: number } | null>,
@@ -113,11 +145,42 @@ export async function sendTelegramAlert(
   const s = await loadTelegram();
   if (!s.enabled || !s.contacts.length) return 'off';
   const locale = document.documentElement.lang === 'en' ? 'en' : 'bn';
-  const location = s.shareLocation ? await getLocation() : null;
+  const location = !s.shareLocation
+    ? null
+    : event === 'emergency_999'
+      ? await Promise.race([getLocation(), new Promise<null>((r) => setTimeout(() => r(null), URGENT_LOCATION_MS))])
+      : await getLocation();
   try {
-    const r = await post<{ ok?: boolean }>('/api/family/alert', s, telegramAlertBody(s, event, locale, Date.now(), location));
+    const r = await post<{ ok?: boolean; error?: string; reasons?: string[] }>('/api/family/alert', s, telegramAlertBody(s, event, locale, Date.now(), location), true);
+    const result: TelegramLast['result'] =
+      r.status === 200 ? 'sent' : r.status === 429 ? 'rate_limited' : r.status === 503 ? 'not_connected' : 'failed';
+    rememberLast({ at: Date.now(), event, result, ...(r.data.reasons?.length ? { reasons: r.data.reasons.slice(0, 3) } : {}) });
     return r.status === 200 ? 'sent' : 'failed';
   } catch {
+    rememberLast({ at: Date.now(), event, result: 'offline' });
     return 'failed';
+  }
+}
+
+export interface TelegramTestResult {
+  status: number;
+  error?: string;
+  mode?: 'direct' | 'n8n';
+  results?: Array<{ chatId: string; ok: boolean; reason?: string }>;
+  webhook?: { set: boolean; ours: boolean; host: string | null; pending: number; lastError: string | null } | null;
+  note?: string;
+}
+
+/** "Send test message": the server sends a test text to each linked chat and says what Telegram answered. */
+export async function sendTelegramTest(s: TelegramSettings, locale: 'bn' | 'en'): Promise<TelegramTestResult> {
+  try {
+    const r = await post<Omit<TelegramTestResult, 'status'>>('/api/family/telegram/test', s, {
+      displayName: s.displayName.trim() || 'Nirapod',
+      chatIds: s.contacts.map((c) => c.chatId).slice(0, TELEGRAM_MAX_CONTACTS),
+      locale,
+    });
+    return { status: r.status, ...r.data };
+  } catch {
+    return { status: 0, error: 'offline' };
   }
 }

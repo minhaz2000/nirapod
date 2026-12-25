@@ -126,7 +126,7 @@ describe('alerts via sendMessage', () => {
   it('Telegram refusing → 502, and the rate limit is released for a retry', async () => {
     const s = setup();
     s.failTelegram();
-    expect((await s.call('alert', alert())).body).toEqual({ error: 'telegram_failed' });
+    expect((await s.call('alert', alert())).body).toEqual({ error: 'telegram_failed', reasons: ['HTTP 403'] });
     expect((await s.call('alert', alert())).status).toBe(502); // not 429
   });
 

@@ -30,9 +30,15 @@ import { checkPlate, checkReaction, type PlatePayload, type ReactionEmoji, type 
 import { checkMeds, checkProposal, medsFingerprint, type MedOption, type PendingProposal, type Proposal, type ProposalBody, type ProposalResult, type SentProposal } from './remote';
 import { checkSummary, localDay, type MonthlySummary } from './summary';
 import type { Transport } from './transport';
+import { checkMessage, type MessagePayload, type PresetId } from './chat';
 import { checkVoicePayload, type VoiceKind, type VoiceMode, type VoicePayload } from './voice';
 
-export type AlertEvent = 'low_sugar' | 'emergency_999';
+/**
+ * Events that alert the family at once (urgent push). Only the kind of event, time and optional location travel
+ * (sealed); never a glucose value, a medicine or which danger sign was chosen.
+ */
+export const ALERT_EVENTS = ['low_sugar', 'emergency_999', 'danger_sign', 'missed_checkin'] as const;
+export type AlertEvent = (typeof ALERT_EVENTS)[number];
 
 export interface FamilyAlert {
   id: string;
@@ -93,6 +99,9 @@ export interface Member {
 
 export interface FamilyState {
   id: 'family';
+  /** Parent: messages from family members (newest first). Member: messages this phone sent. */
+  messages?: ReceivedMessage[];
+  sentMessages?: Array<MessagePayload & { sentAt: number }>;
   /** Member, joined with a 6-digit code: the verification number to compare while waiting for approval. */
   pairVnum?: string;
   role: 'parent' | 'member';
@@ -487,6 +496,29 @@ export async function sendReaction(t: Transport, s: FamilyState, sid: string, em
 export const markPlatesSeen = (s: FamilyState): FamilyState => ({ ...s, plates: (s.plates ?? []).map((p) => ({ ...p, seen: true })) });
 export const markReactionsSeen = (s: FamilyState): FamilyState => ({ ...s, reactions: (s.reactions ?? []).map((r) => ({ ...r, seen: true })) });
 
+// ---------- messages (member → parent) ----------
+
+export interface ReceivedMessage extends MessagePayload {
+  id: string;
+  from: string;
+  fromName: string;
+  receivedAt: number;
+  seen: boolean;
+}
+
+const MAX_MESSAGES = 20;
+
+/** Member: sends a short message (a suggested one or typed) to the parent's phone; the relay wakes it with a push. */
+export async function sendFamilyMessage(t: Transport, s: FamilyState, msg: { preset?: PresetId; text: string }, now = Date.now()): Promise<FamilyState> {
+  if (s.role !== 'member' || s.status !== 'approved') throw new Error('only an approved member sends messages');
+  const ok = checkMessage({ mid: randomId(), ...msg, at: now });
+  if (!ok) throw new Error('empty message');
+  await sendSealed(t, s, 'message', ok, await parentDeviceId(t, s));
+  return { ...s, sentMessages: [{ ...ok, sentAt: now }, ...(s.sentMessages ?? [])].slice(0, MAX_MESSAGES) };
+}
+
+export const markMessagesSeen = (s: FamilyState): FamilyState => ({ ...s, messages: (s.messages ?? []).map((m) => ({ ...m, seen: true })) });
+
 // ---------- receiving ----------
 
 /** A voice reminder received on the parent's phone (the caller stores the audio in IndexedDB). */
@@ -500,6 +532,8 @@ export interface ReceivedVoice extends VoicePayload {
 
 export interface PollResult {
   state: FamilyState;
+  /** Parent's phone: new messages from family members. */
+  messages: ReceivedMessage[];
   /** New alerts received in this poll. */
   alerts: FamilyAlert[];
   /** Parent's phone: new or replaced voice reminders, and removals asked by their senders. */
@@ -516,6 +550,7 @@ export interface PollResult {
 }
 
 interface Fresh {
+  messages: ReceivedMessage[];
   alerts: FamilyAlert[];
   voices: ReceivedVoice[];
   voiceRemovals: Array<{ from: string; rid: string }>;
@@ -540,6 +575,14 @@ async function applyItem(s: FamilyState, it: InboxItem, fresh: Fresh, parentId: 
       const p = await openWithAny<{ pid: unknown; result: unknown }>(s.keys, s.familyId, 'proposal-result', it.item);
       if (typeof p.pid !== 'string' || !['accepted', 'declined', 'stale'].includes(p.result as string)) return s;
       return { ...s, sentProposals: (s.sentProposals ?? []).map((x) => (x.p.pid === p.pid ? { ...x, result: p.result as ProposalResult } : x)) };
+    }
+    if (it.type === 'message') {
+      if (s.role !== 'parent' || !sender) return s;
+      const p = checkMessage(await openWithAny(s.keys, s.familyId, 'message', it.item));
+      if (!p || (s.messages ?? []).some((m) => m.mid === p.mid)) return s;
+      const m: ReceivedMessage = { ...p, id: it.id, from: it.from, fromName: sender.name, receivedAt: it.at, seen: false };
+      fresh.messages.push(m);
+      return { ...s, messages: [m, ...(s.messages ?? [])].slice(0, MAX_MESSAGES) };
     }
     if (it.type === 'voice-played') {
       const p = await openWithAny<{ rid: unknown; at: unknown }>(s.keys, s.familyId, 'voice-played', it.item);
@@ -614,7 +657,7 @@ async function applyItem(s: FamilyState, it: InboxItem, fresh: Fresh, parentId: 
       if (parseHHMM(p.checkinDeadline)) return { ...s, checkinDeadline: p.checkinDeadline };
     } else if (it.type === 'alert') {
       const p = await openWithAny<AlertPayload>(s.keys, s.familyId, 'alert', it.item);
-      if (p.event === 'low_sugar' || p.event === 'emergency_999') {
+      if ((ALERT_EVENTS as readonly string[]).includes(p.event)) {
         const a: FamilyAlert = { id: it.id, ...alertPayload(p.event, Number(p.at) || it.at, p.location), seen: false };
         fresh.alerts.push(a);
         return { ...s, alerts: [a, ...(s.alerts ?? [])].slice(0, MAX_ALERTS) };
@@ -630,7 +673,7 @@ async function applyItem(s: FamilyState, it: InboxItem, fresh: Fresh, parentId: 
   return s;
 }
 
-const empty = (): Fresh => ({ alerts: [], voices: [], voiceRemovals: [], refills: [], proposals: [], reactions: [], plates: [] });
+const empty = (): Fresh => ({ messages: [], alerts: [], voices: [], voiceRemovals: [], refills: [], proposals: [], reactions: [], plates: [] });
 
 /** Checks approval (while pending) and the inbox. Items are acknowledged so the relay deletes them. */
 export async function poll(t: Transport, s0: FamilyState): Promise<PollResult> {

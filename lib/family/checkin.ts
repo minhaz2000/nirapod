@@ -21,3 +21,12 @@ export function checkinStatus(lastCheckinAt: number | undefined, deadline: strin
   if (lastCheckinAt !== undefined && lastCheckinAt >= startOfDay(now) && lastCheckinAt <= now.getTime() + 5 * 60_000) return 'done';
   return now.getTime() >= deadlineToday(deadline, now) ? 'missed' : 'waiting';
 }
+
+/**
+ * Parent's phone: should it tell the family that today's check-in was missed? Only when today's time passed without
+ * a check-in from this phone, and a family member was already paired at that time (no alarm on the pairing day).
+ */
+export function missedCheckinAlertDue(lastSentAt: number | undefined, deadline: string, memberApprovedAts: number[], now: Date): boolean {
+  if (!memberApprovedAts.length || Math.min(...memberApprovedAts) >= deadlineToday(deadline, now)) return false;
+  return checkinStatus(lastSentAt, deadline, now) === 'missed';
+}

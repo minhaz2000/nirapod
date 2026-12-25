@@ -7,11 +7,13 @@ import { Link } from '@/i18n/navigation';
 import Icon from '@/components/Icon';
 import { FAMILY_POLL_MS } from '@/config/family';
 import { notify } from '@/lib/care/notify';
-import { checkinStatus } from '@/lib/family/checkin';
+import { checkinStatus, missedCheckinAlertDue } from '@/lib/family/checkin';
 import { joinRequests, markAlertsSeen, markPlatesSeen, markReactionsSeen, markRefillsSeen, poll, sendVoicePlayed, type FamilyState } from '@/lib/family/client';
 import { http, loadFamily, saveFamily } from '@/lib/family/local';
 import { checkRefills, syncMeds } from '@/lib/family/parent-local';
+import { alertMissedCheckin } from '@/lib/family/alerts';
 import { soundEnabled, unlockOnFirstTouch } from '@/lib/family/sound';
+import { localDay } from '@/lib/family/summary';
 import { dueVoiceMessages, dueVoiceReminders } from '@/lib/family/voice';
 import { listVoices, markVoicePlayed, playVoice, storeVoices, voiceByItem, type PlayResult } from '@/lib/family/voice-local';
 import { familyTexts } from './FamilyNotifications';
@@ -79,6 +81,16 @@ export default function FamilyListener() {
         if (r.removed) return void (await saveFamily({ ...r.state, removed: true }));
         await storeVoices(r.voices, r.voiceRemovals);
         let next = r.state;
+        // Messages from the family: a notification and a banner with the words.
+        for (const m of r.messages) {
+          const text = `${tf('chat.from', { name: m.fromName })}: ${m.text}`;
+          await notify('Nirapod', text, `msg-${m.mid}`);
+          addExtra({ key: `msg-${m.mid}`, text, testId: 'banner-message' });
+        }
+        // Missed check-in: the parent's own phone tells the family once a day, if Nirapod is open after the time.
+        const sentAt = next.lastCheckinSentAt;
+        if (premium && missedCheckinAlertDue(sentAt, next.checkinDeadline, Object.values(next.members ?? {}).map((m) => m.approvedAt), new Date()))
+          alertMissedCheckin(localDay(Date.now()));
         // A message scheduled for later: say when it will play (only while the app is open — said honestly).
         for (const v of r.voices) {
           if (v.mode === 'once' && v.playAt && v.playAt > Date.now()) {

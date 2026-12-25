@@ -22,12 +22,16 @@ export function alertText(a: AlertRequest): string {
     bn: {
       low_sugar: `⚠️ Nirapod: ${name} ${time}-এ রক্তে শর্করার একটি কম রিডিং সংরক্ষণ করেছেন। ফোন করে খোঁজ নিন।`,
       emergency_999: `⚠️ Nirapod: ${name} ${time}-এ ৯৯৯-এ কল বোতাম চেপেছেন। এখনই খোঁজ নিন।`,
+      danger_sign: `⚠️ Nirapod: ${name}-এর ফোনে ${time}-এ বিপদের লক্ষণের জরুরি পরামর্শ দেখানো হয়েছে। এখনই খোঁজ নিন।`,
+      missed_checkin: `Nirapod: ${name} আজ নির্ধারিত সময়ের মধ্যে "আমি ভালো আছি" জানাননি (${time} পর্যন্ত)। ফোন করে খোঁজ নিন।`,
       note: 'এই বার্তা কী সমস্যা হয়েছে তা বলে না। জরুরি হলে ৯৯৯-এ কল করুন।',
       map: 'অবস্থান',
     },
     en: {
       low_sugar: `⚠️ Nirapod: ${name} saved a low blood sugar reading at ${time}. Please call and check on them.`,
       emergency_999: `⚠️ Nirapod: ${name} tapped Call 999 at ${time}. Please check on them now.`,
+      danger_sign: `⚠️ Nirapod: emergency guidance for danger signs was shown on ${name}'s phone at ${time}. Please check on them now.`,
+      missed_checkin: `Nirapod: ${name} has not checked in today (as of ${time}). Please call and check on them.`,
       note: 'This message does not say what is wrong. In an emergency, call 999.',
       map: 'Location',
     },
@@ -40,6 +44,13 @@ export function alertText(a: AlertRequest): string {
 export function linkedText(name: string, locale: 'bn' | 'en'): string {
   const bn = `আপনি এখন ${name}-এর Nirapod সতর্কবার্তা পাবেন।`;
   const en = `You will now get ${name}'s Nirapod alerts.`;
+  return locale === 'en' ? `${en}\n${bn}` : `${bn}\n${en}`;
+}
+
+/** "Send test message" on the Telegram card. */
+export function testText(name: string, locale: 'bn' | 'en'): string {
+  const bn = `✅ Nirapod পরীক্ষামূলক বার্তা: ${name}-এর সতর্কবার্তা এখানে আসবে। এটি শুধু একটি পরীক্ষা; কোনো সমস্যা হয়নি।`;
+  const en = `✅ Nirapod test message: ${name}'s alerts will arrive here. This is only a test; nothing is wrong.`;
   return locale === 'en' ? `${en}\n${bn}` : `${bn}\n${en}`;
 }
 

@@ -1,13 +1,13 @@
 /**
  * The Telegram alert (opt-in, plain text — NOT end-to-end encrypted by Nirapod; it passes through n8n and Telegram).
- * It carries only: the event (999 tap or low sugar), the name the user typed, up to 3 chat ids, the time, a map link
+ * It carries only: the event (999 tap, low sugar, a danger-sign screen or a missed check-in), the name the user typed, up to 3 chat ids, the time, a map link
  * (only if the user turned location on) and the language. Never a glucose value, a medicine or a diagnosis.
  */
 import { z } from 'zod';
 import { TELEGRAM_MAX_CONTACTS } from '@/config/family';
 import { redact } from '@/lib/privacy/redact';
 
-export const TELEGRAM_EVENTS = ['low_sugar', 'emergency_999'] as const;
+export const TELEGRAM_EVENTS = ['low_sugar', 'emergency_999', 'danger_sign', 'missed_checkin'] as const;
 export type TelegramEvent = (typeof TELEGRAM_EVENTS)[number];
 
 /** The only fields an alert may have (the request is refused if it carries anything else). */

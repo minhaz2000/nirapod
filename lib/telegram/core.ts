@@ -10,11 +10,11 @@
  * - n8n: alerts are forwarded, HMAC-signed, to an n8n workflow; n8n posts /start <code> to the signed "link" action.
  */
 import { z } from 'zod';
-import { TELEGRAM_ALERT_LIMITS, TELEGRAM_CODE_TTL_SECONDS } from '@/config/family';
+import { TELEGRAM_ALERT_LIMITS, TELEGRAM_CODE_TTL_SECONDS, TELEGRAM_MAX_CONTACTS } from '@/config/family';
 import { b64url, randomBytes, sha256Hex } from '@/lib/family/crypto';
 import type { RelayStore } from '@/lib/family/relay';
 import { alertRequestSchema, chatIdSchema, cleanDisplayName, n8nPayload } from './alert';
-import { EXPIRED_TEXT, HELP_TEXT, STOP_TEXT, alertText, linkedText } from './messages';
+import { EXPIRED_TEXT, HELP_TEXT, STOP_TEXT, alertText, linkedText, testText } from './messages';
 import { SIG_HEADER, TS_HEADER, signedHeaders, verifySignature } from './sign';
 
 export interface N8nTelegramEnv {
@@ -47,8 +47,18 @@ function safeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
-/** Telegram Bot API sendMessage. True when Telegram accepted the message. */
-export async function sendTelegramMessage(f: typeof fetch, env: DirectTelegramEnv, chatId: string, text: string): Promise<boolean> {
+/** Telegram's own error text, made safe to show: no token, no URLs, one short line. */
+export function cleanReason(text: unknown, token?: string): string {
+  let r = String(text ?? '').replace(/\s+/g, ' ').trim();
+  if (token) r = r.split(token).join('[token]');
+  r = r.replace(/\d{3,15}:[A-Za-z0-9_-]{20,80}/g, '[token]').replace(/https?:\/\/\S+/g, '[url]');
+  return r.slice(0, 160) || 'unknown';
+}
+
+export type SendResult = { ok: true } | { ok: false; reason: string };
+
+/** Telegram Bot API sendMessage, with Telegram's reason when it refuses (e.g. "Forbidden: bot was blocked by the user"). */
+export async function telegramSend(f: typeof fetch, env: DirectTelegramEnv, chatId: string, text: string): Promise<SendResult> {
   try {
     const res = await f(`${env.apiBase}/bot${env.token}/sendMessage`, {
       method: 'POST',
@@ -56,11 +66,55 @@ export async function sendTelegramMessage(f: typeof fetch, env: DirectTelegramEn
       body: JSON.stringify({ chat_id: chatId, text, disable_web_page_preview: true }),
       signal: AbortSignal.timeout(8000),
     });
-    if (!res.ok) return false;
-    const body = (await res.json().catch(() => null)) as { ok?: boolean } | null;
-    return body?.ok === true;
+    const body = (await res.json().catch(() => null)) as { ok?: boolean; description?: string } | null;
+    if (res.ok && body?.ok === true) return { ok: true };
+    return { ok: false, reason: cleanReason(body?.description ?? `HTTP ${res.status}`, env.token) };
+  } catch (e) {
+    return { ok: false, reason: (e as Error)?.name === 'TimeoutError' ? 'timeout' : 'network' };
+  }
+}
+
+/** True when Telegram accepted the message. */
+export async function sendTelegramMessage(f: typeof fetch, env: DirectTelegramEnv, chatId: string, text: string): Promise<boolean> {
+  return (await telegramSend(f, env, chatId, text)).ok;
+}
+
+export interface WebhookCheck {
+  /** A webhook is registered with Telegram. */
+  set: boolean;
+  /** It points at this app's /api/family/telegram/webhook. */
+  ours: boolean;
+  /** Its host (our own domain; never the token). */
+  host: string | null;
+  pending: number;
+  lastError: string | null;
+}
+
+/** getWebhookInfo: is /start reaching this server? (Without a webhook, linking never completes.) */
+export async function webhookCheck(f: typeof fetch, env: DirectTelegramEnv): Promise<WebhookCheck | null> {
+  try {
+    const res = await f(`${env.apiBase}/bot${env.token}/getWebhookInfo`, { signal: AbortSignal.timeout(5000) });
+    const body = (await res.json().catch(() => null)) as {
+      ok?: boolean;
+      result?: { url?: string; pending_update_count?: number; last_error_message?: string; last_error_date?: number };
+    } | null;
+    if (!body?.ok || !body.result) return null;
+    const url = body.result.url ?? '';
+    let host: string | null = null;
+    try {
+      host = url ? new URL(url).host : null;
+    } catch {
+      host = null;
+    }
+    return {
+      set: !!url,
+      ours: /\/api\/family\/telegram\/webhook\/?$/.test(url.split('?')[0] ?? ''),
+      host,
+      pending: Number(body.result.pending_update_count) || 0,
+      lastError: body.result.last_error_message ? cleanReason(body.result.last_error_message, env.token) : null,
+    };
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -237,13 +291,14 @@ export async function handleTelegram(d: TelegramDeps, req: TgRequest): Promise<T
     if (d.env.mode === 'direct') {
       const env = d.env;
       const text = alertText(payload);
-      const results = await Promise.all(payload.chatIds.map((c) => sendTelegramMessage(d.fetch, env, c, text)));
-      const sent = results.filter(Boolean).length;
+      const results = await Promise.all(payload.chatIds.map((c) => telegramSend(d.fetch, env, c, text)));
+      const sent = results.filter((r) => r.ok).length;
+      const reasons = [...new Set(results.flatMap((r) => (r.ok ? [] : [r.reason])))];
       if (!sent) {
         await store.del(...eventKeys); // Telegram did not take it: allow a retry
-        return json(502, { error: 'telegram_failed' });
+        return json(502, { error: 'telegram_failed', reasons });
       }
-      return json(200, { ok: true, sent });
+      return json(200, { ok: true, sent, ...(reasons.length ? { reasons } : {}) });
     }
     const raw = JSON.stringify(payload);
     try {
@@ -254,6 +309,23 @@ export async function handleTelegram(d: TelegramDeps, req: TgRequest): Promise<T
       return json(502, { error: 'n8n_failed' });
     }
     return json(200, { ok: true, sent: payload.chatIds.length });
+  }
+
+  // --- phone: "Send test message" on the Telegram card: the real result for each linked chat ---
+  if (req.action === 'test') {
+    if (!device || !DEVICE.test(device)) return json(400, { error: 'device' });
+    if (!(await perMinute(`test:${await sha256Hex(device)}`, 3))) return json(429, { error: 'rate_limited' });
+    const b = parse(
+      z.object({ displayName: z.string().trim().min(1).max(40), chatIds: z.array(chatIdSchema).min(1).max(TELEGRAM_MAX_CONTACTS), locale: z.enum(['bn', 'en']) }).strict(),
+      req.body,
+    );
+    if (!b) return json(400, { error: 'bad_request' });
+    if (d.env.mode !== 'direct') return json(200, { mode: 'n8n', results: [], webhook: null, note: 'n8n_test_unsupported' });
+    const env = d.env;
+    const text = testText(cleanDisplayName(b.displayName), b.locale);
+    const chats = [...new Set(b.chatIds)];
+    const results = await Promise.all(chats.map(async (chatId) => ({ chatId, ...(await telegramSend(d.fetch, env, chatId, text)) })));
+    return json(200, { mode: 'direct', bot: env.bot, results, webhook: await webhookCheck(d.fetch, env) });
   }
 
   return json(404, { error: 'unknown_action' });

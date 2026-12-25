@@ -18,6 +18,7 @@ import {
   type FamilyState,
   type JoinRequest,
   type PairSession,
+  sendFamilyMessage,
 } from '@/lib/family/client';
 import { clearFamily, http, leaveAndForget } from '@/lib/family/local';
 import { clearVoices } from '@/lib/family/voice-local';
@@ -28,6 +29,7 @@ import FamilyDemo from './FamilyDemo';
 import { MemberExtras, ParentExtras } from './FamilyExtras';
 import FamilyNotifications from './FamilyNotifications';
 import InviteCard, { formatVnum } from './InviteCard';
+import MessageComposer from './MessageComposer';
 import { useFamily } from './useFamily';
 
 /** Fired by the feature cards below the hub (FamilyPlan) with a FamilyFeatureId as `detail`. */
@@ -431,6 +433,7 @@ function MemberView({
       </p>
       {premium ? (
         <>
+          <MessageComposer parentLabel={parent} sent={state.sentMessages} onSend={async (m) => save(await sendFamilyMessage(http, state, m))} />
           <Feature id="checkin">
             <CheckinStatusCard parentLabel={parent} parentPhone={state.parentPhone} lastCheckinAt={state.lastCheckinAt} deadline={state.checkinDeadline} />
           </Feature>

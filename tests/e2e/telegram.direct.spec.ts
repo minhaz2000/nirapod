@@ -90,3 +90,46 @@ test('direct mode: the n8n link route is closed; extra alert fields are refused'
   });
   expect(bad.status()).toBe(400);
 });
+
+test('direct mode: "Send test message" shows what Telegram answered per chat and the webhook; the danger-sign screen alerts Telegram', async ({ page, request }) => {
+  test.setTimeout(90_000);
+  await request.post(`${TG}/reset`);
+  await page.goto('/en/family');
+  const card = page.getByTestId('telegram-card');
+  await card.getByTestId('telegram-switch').check();
+  await card.getByTestId('telegram-name').fill('Amma');
+  await card.getByTestId('telegram-name-save').click();
+  // Two chats: one fine, one that blocked the bot (the mock answers 403 for it).
+  for (const chat of [777000333, 403403]) {
+    await card.getByTestId('telegram-add').click();
+    const code = new URL((await card.getByTestId('telegram-link').getAttribute('data-link'))!).searchParams.get('start')!;
+    expect(await (await webhook(request, `/start ${code}`, chat)).json()).toMatchObject({ ok: true });
+    await expect(card.getByTestId('telegram-link')).toHaveCount(0, POLL);
+  }
+  await expect(card.getByTestId('telegram-contact')).toHaveCount(2);
+  await request.post(`${TG}/reset`);
+
+  await card.getByTestId('telegram-test').click();
+  const result = card.getByTestId('telegram-test-result');
+  await expect(result).toHaveAttribute('data-ok', 'false', POLL);
+  await expect(result.getByTestId('telegram-test-chat').first()).toHaveAttribute('data-ok', 'true');
+  await expect(result.getByTestId('telegram-test-chat').nth(1)).toContainText('Forbidden: bot was blocked by the user');
+  await expect(result.getByTestId('telegram-test-webhook')).toHaveAttribute('data-ours', 'true');
+  expect(await page.content()).not.toContain('e2e-only-token-not-a-real-bot-xx');
+  const msgs = await sent(request);
+  expect(msgs).toHaveLength(1);
+  expect(msgs[0]!.text).toContain('test message');
+
+  // A danger sign is chosen: the full-screen guidance shows at once, and Telegram gets a privacy-safe alert.
+  await request.post(`${TG}/reset`);
+  await page.goto('/en/emergency');
+  await page.getByTestId('sign-strokeFace').click();
+  await expect(page.getByTestId('emergency-alert')).toBeVisible();
+  await expect.poll(async () => (await sent(request)).length, POLL).toBe(1);
+  const alert = (await sent(request))[0]!;
+  expect(alert.chat_id).toBe('777000333');
+  expect(alert.text).toContain('danger signs');
+  expect(alert.text).not.toMatch(/face|stroke|drooping/i); // never which sign
+  await page.goto('/en/family');
+  await expect(page.getByTestId('telegram-last')).toHaveAttribute('data-result', 'sent');
+});
