@@ -46,6 +46,7 @@ async function main() {
 }
 
 const NUTRITION_CSV = 'data/raw/nutrition/FoodNetBD.csv';
+const SUPPLEMENT_CSV = 'data/supplement/medicines-extra.csv';
 const FOOD_CLASS_MAP = 'config/food-class-map.csv';
 const NUTRITION_OUT = join(OUT_DIR, 'nutrition.sqlite');
 
@@ -112,6 +113,61 @@ function buildNutrition() {
   console.log(`build-data: wrote ${NUTRITION_OUT} (${ids.size} foods, ${map.length} model classes, ${skipped} rows skipped)`);
 }
 
+/**
+ * Curated additions (data/supplement/medicines-extra.csv, committed): brands sold in Bangladesh that are missing from
+ * the 2021 source snapshot, copied from the pack itself and marked for pharmacist review. Only added when the same
+ * brand, strength and form is not already in the source; the generic must already exist there. No prices.
+ */
+function addSupplement(
+  db: Database.Database,
+  generics: Map<string, { name: string }>,
+  companies: Map<string, string>,
+  insProduct: Database.Statement,
+  insMaker: Database.Statement,
+): number {
+  if (!existsSync(SUPPLEMENT_CSV)) return 0;
+  const rows = parse(readFileSync(SUPPLEMENT_CSV), { columns: true, skip_empty_lines: true, bom: true }) as Row[];
+  const genericByKey = new Map([...generics].map(([id, g]) => [nameKey(g.name), Number(id)]));
+  const makerByKey = new Map([...companies].map(([id, name]) => [nameKey(name), Number(id)]));
+  let nextMaker = Math.max(0, ...[...companies.keys()].map(Number)) + 1;
+  let nextId = 9_000_001;
+  const exists = db.prepare('SELECT 1 FROM products WHERE brand_key = ? AND strength_key = ? AND form_key = ?').pluck();
+  let added = 0;
+  for (const r of rows) {
+    const brand = cleanText(r.brand);
+    const form = cleanText(r.form);
+    const strength = cleanText(r.strength);
+    const genericId = genericByKey.get(nameKey(r.generic));
+    if (!brand || !form || genericId === undefined) throw new Error(`medicines-extra.csv: "${brand}" needs a brand, a form and a known generic`);
+    if (exists.get(nameKey(brand), strengthKey(strength), formKey(form))) continue;
+    const maker = cleanText(r.manufacturer);
+    let makerId = makerByKey.get(nameKey(maker));
+    if (makerId === undefined && maker) {
+      makerId = nextMaker++;
+      insMaker.run(makerId, maker, nameKey(maker));
+      makerByKey.set(nameKey(maker), makerId);
+    }
+    insProduct.run({
+      id: nextId++,
+      brand,
+      brand_key: nameKey(brand),
+      generic_id: genericId,
+      generic_key: nameKey(generics.get(String(genericId))!.name),
+      manufacturer_id: makerId ?? null,
+      manufacturer: maker || null,
+      form,
+      form_key: formKey(form),
+      strength,
+      strength_key: strengthKey(strength),
+      unit_price: null,
+      unit: null,
+      packs_json: '[]',
+    });
+    added++;
+  }
+  return added;
+}
+
 async function buildMedicines() {
   await fetchMedicineData();
 
@@ -162,7 +218,7 @@ async function buildMedicines() {
     @id, @brand, @brand_key, @generic_id, @generic_key, @manufacturer_id, @manufacturer,
     @form, @form_key, @strength, @strength_key, @unit_price, @unit, @packs_json)`);
 
-  const stats = { products: 0, withGeneric: 0, withStrength: 0, priced: 0, withUnitPrice: 0, skipped: 0 };
+  const stats = { products: 0, withGeneric: 0, withStrength: 0, priced: 0, withUnitPrice: 0, skipped: 0, supplement: 0 };
 
   db.transaction(() => {
     for (const [id, g] of generics) {
@@ -203,6 +259,8 @@ async function buildMedicines() {
       if (packs.length) stats.priced++;
       if (best) stats.withUnitPrice++;
     }
+
+    stats.supplement = addSupplement(db, generics, companies, insProduct, insMaker);
 
     const meta = db.prepare('INSERT INTO meta VALUES (?, ?)');
     meta.run('source_name', MEDICINE_SOURCE.name);

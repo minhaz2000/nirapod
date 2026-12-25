@@ -8,5 +8,5 @@ export const AI_FACTS = {
   /** Measured in the browser on the sample plates (tests/e2e/plates.spec.ts reports it). */
   foodSecondsOnPhone: 0.6,
   /** Products in data/build/medicines.sqlite (medicinedb, see scripts/build-data.ts). */
-  medicineProducts: 17_589,
+  medicineProducts: 17_590, // 17,589 from the source + 1 curated (data/supplement/medicines-extra.csv)
 } as const;

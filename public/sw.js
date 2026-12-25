@@ -9,7 +9,8 @@
  *   wording comes from the app in the user's language (message 'family-texts'), kept in a small cache entry.
  */
 // v5: pack-scan fix — drops every cached OCR / ORT file and app chunk from earlier versions, so no phone keeps a stale copy.
-const VERSION = 'v5';
+// v6: real strips — blister side, embossed expiry code, Bangla brand matching.
+const VERSION = 'v6';
 const SHELL_CACHE = `nirapod-shell-${VERSION}`;
 const TEXT_CACHE = 'nirapod-family-texts';
 const ASSET_CACHE = `nirapod-assets-${VERSION}`;

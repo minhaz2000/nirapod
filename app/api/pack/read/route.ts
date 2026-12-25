@@ -33,6 +33,8 @@ export interface PackFields {
   manufacturing_date: string;
   batch_number: string;
   dar_number: string;
+  /** The code pressed (embossed) into a strip's foil, e.g. "P150625E0728"; checked against E + MMYY by the app. */
+  embossed_code: string;
   /** Every piece of printed text, exactly as seen, one line per printed line. */
   visible_text: string;
 }
@@ -47,6 +49,7 @@ const FIELDS: Array<[keyof PackFields, string]> = [
   ['manufacturing_date', 'The date printed next to a MANUFACTURING label (MFG, Mfd, Mfg. Date, উৎপাদন). Copy exactly. Empty if not visible.'],
   ['batch_number', 'Batch / Lot number as printed. Empty if not visible.'],
   ['dar_number', 'DAR / registration number as printed. Empty if not visible.'],
+  ['embossed_code', 'On a blister strip: the code PRESSED (embossed, not printed) into the foil, usually along an edge, e.g. "P150625E0728" or "5H02404E0728". It may be mirrored, upside down or faint on silver/gold foil. Copy its characters exactly. Empty if there is none or it is unreadable.'],
   ['visible_text', 'All printed text on the pack, exactly as seen, one printed line per line (use \\n).'],
 ];
 
@@ -62,11 +65,13 @@ Rules:
 - Copy only what is printed and readable. Never guess, complete, correct or infer a value; use an empty string instead.
 - Do not judge whether the medicine is genuine or fake, and give no medical advice.
 - Keep expiry and manufacturing dates apart: expiry_date only from an expiry label, manufacturing_date only from a manufacturing label.
+- A photo of the blister side of a strip (tablets or capsules in their pockets, no printed name) has no brand: leave brand, generic and strength empty. Never name a medicine from the shape, colour or markings of a tablet or capsule.
+- embossed_code: the characters pressed into the foil, exactly as they appear (do not interpret them).
 - visible_text: transcribe every printed line exactly as seen.`;
 
 const MAX: Record<keyof PackFields, number> = {
   brand: 80, generic: 160, strength: 60, dosage_form: 60, manufacturer: 120, expiry_date: 40, manufacturing_date: 40,
-  batch_number: 40, dar_number: 40, visible_text: 4000,
+  batch_number: 40, dar_number: 40, embossed_code: 40, visible_text: 4000,
 };
 
 function clean(raw: Record<string, unknown>): PackFields {
@@ -108,12 +113,14 @@ export async function POST(req: NextRequest) {
   if (!result.ok) {
     // The reason (e.g. invalid_model, quota) is shown to the user as "AI reading unavailable" and logged above.
     // Overloaded / timed out → 503 so the app moves on to reading on the phone at once.
+    // `detail`: the provider's short error text (never the key or the photo), so a failing model can be diagnosed.
+    const detail = result.message ? result.message.slice(0, 200) : undefined;
     if (result.error === 'timeout' || result.error === 'network') {
-      return NextResponse.json({ error: 'unavailable', reason: result.error }, { status: 503 });
+      return NextResponse.json({ error: 'unavailable', reason: result.error, detail }, { status: 503 });
     }
     return result.error === 'quota'
-      ? NextResponse.json({ error: 'busy', reason: result.error }, { status: 429 })
-      : NextResponse.json({ error: 'failed', reason: result.error }, { status: 502 });
+      ? NextResponse.json({ error: 'busy', reason: result.error, detail }, { status: 429 })
+      : NextResponse.json({ error: 'failed', reason: result.error, detail }, { status: 502 });
   }
   if (!result.value || typeof result.value !== 'object') return NextResponse.json({ error: 'failed' }, { status: 502 });
   return NextResponse.json({ status: 'ok', fields: clean(result.value) }, { headers: { 'Cache-Control': 'no-store' } });

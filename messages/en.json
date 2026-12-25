@@ -637,7 +637,15 @@
         "scanAnother": "Scan another pack",
         "expiryDate": "Expiry date on the pack: {date}",
         "expiredAdvice": "Do not use it without asking your pharmacist.",
-        "expiryNoMedicine": "Expiry"
+        "expiryNoMedicine": "Expiry",
+        "possibleExpiry": "Possible expiry: {date} — please check on the strip",
+        "code": {
+          "label": "On strips the expiry is pressed into the foil as a code ending in E + 4 digits (E0728 = 07/2028). Type the code to check it:",
+          "placeholder": "e.g. E0728",
+          "check": "Check",
+          "invalid": "Type E followed by 4 digits (month and year), e.g. E0728.",
+          "typedNote": "From the code you typed ({code})."
+        }
       },
       "errors": {
         "ocr": "Could not read the photo. Please try again with a clearer photo.",
@@ -676,6 +684,13 @@
           "steady": "Hold the phone steady and close enough that the name fills most of the photo; tap to focus.",
           "light": "Use daylight or a bright room; avoid the flash, which causes glare."
         }
+      },
+      "otherSide": {
+        "flip": "The name is printed on the other side — flip the strip and take a photo to see the name.",
+        "nameLabel": "Medicine name",
+        "notVisible": "Not visible on this side",
+        "photograph": "Photograph the printed side",
+        "ifPrinted": "If this is the printed side, take a closer, sharper photo of the name."
       }
     },
     "explain": {

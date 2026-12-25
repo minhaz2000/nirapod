@@ -1,5 +1,6 @@
 /** Everything read from a medicine-pack photo, in one place. */
 import { parseBatch } from './batch';
+import { embossedExpiryInText, parseExpiryCode } from './emboss';
 import { parseDateValue, parsePackDates, type PackDates } from './expiry';
 import { parsePrice, type PrintedPrice } from './price';
 import { parseRegistration } from './registration';
@@ -17,7 +18,7 @@ export interface PackReading {
   /** Where the text came from: the vision model (verified against the database) or on-phone OCR. */
   source?: 'vision' | 'ocr';
   /** Fields the vision model read (empty when OCR was used). Never trusted on their own. */
-  fields?: { generic: string; strength: string; form: string; manufacturer: string };
+  fields?: { generic: string; strength: string; form: string; manufacturer: string; brand?: string };
 }
 
 const STOP_WORDS = new Set(
@@ -81,10 +82,18 @@ export function brandCandidates(words: readonly OcrWord[], text: string, max = 8
   return out;
 }
 
+/** Printed, labelled dates first; otherwise a clean embossed strip code in the text ("…E0728") as a possible expiry. */
+function datesFromText(text: string): PackDates {
+  const dates = parsePackDates(text);
+  if (dates.exp) return dates;
+  const code = embossedExpiryInText(text);
+  return code ? { ...dates, exp: code.date, expCode: code.code } : dates;
+}
+
 export function readPack(text: string, words: readonly OcrWord[] = [], lines: readonly OcrLine[] = []): PackReading {
   return {
     text,
-    dates: parsePackDates(text),
+    dates: datesFromText(text),
     batch: parseBatch(text),
     price: parsePrice(text),
     registration: parseRegistration(text),
@@ -131,8 +140,15 @@ export function readPackPasses(passes: readonly OcrPass[]): PackReading {
 }
 
 /** Should the phone read the photo a second time, more carefully? Only when the first pass missed something. */
+const DATE_LABEL = /\b(?:exp|mfg|mfd|expiry|use\s*before)\b|মেয়াদ|উৎপাদন/i;
+
 export function needsCarefulPass(r: PackReading): boolean {
-  return !r.dates.exp || !r.brandCandidates.length || !isUsefulPackText(r.text);
+  // A missing expiry matters only when one is printed (a label was seen): strips carry it embossed, not printed.
+  const expMissing = !r.dates.exp && DATE_LABEL.test(normaliseOcrText(r.text));
+  if (!(expMissing || !r.brandCandidates.length || !isUsefulPackText(r.text))) return false;
+  // A blister side (lots of noise from the foil texture, nothing printed) gains nothing from a second, slow pass.
+  const words = normaliseOcrText(r.text).split(/\s+/).filter((w) => /[A-Za-z\u0980-\u09FF]{2,}/.test(w)).length;
+  return looksLikePrintedSide(r.text) || words < 12;
 }
 
 /** Fields read by the vision model (see app/api/pack/read). */
@@ -146,6 +162,8 @@ export interface VisionPackFields {
   manufacturing_date: string;
   batch_number: string;
   dar_number: string;
+  /** The code pressed into a strip's foil, e.g. "P150625E0728" (checked against the E + MMYY rule here). */
+  embossed_code?: string;
   visible_text: string;
 }
 
@@ -156,18 +174,21 @@ export interface VisionPackFields {
 export function readingFromVision(f: VisionPackFields): PackReading {
   const text = f.visible_text || [f.brand, f.generic, f.strength, f.dosage_form, f.manufacturer].filter(Boolean).join('\n');
   const fromText = parsePackDates(text);
-  const exp = fromText.exp ?? parseDateValue(f.expiry_date, 'exp') ?? undefined;
+  const printedExp = fromText.exp ?? parseDateValue(f.expiry_date, 'exp') ?? undefined;
   const mfg = fromText.mfg ?? parseDateValue(f.manufacturing_date, 'mfg') ?? undefined;
+  // No printed expiry: the embossed strip code, only if it fits E + MMYY (the AI's answer is never trusted alone).
+  const code = printedExp ? null : (parseExpiryCode(f.embossed_code) ?? embossedExpiryInText(`${f.embossed_code ?? ''}\n${text}`));
+  const exp = printedExp ?? code?.date;
   const brands = [f.brand, ...brandCandidates([], text, 8)].filter(Boolean);
   return {
     text,
-    dates: { ...(mfg ? { mfg } : {}), ...(exp ? { exp } : {}) },
+    dates: { ...(mfg ? { mfg } : {}), ...(exp ? { exp } : {}), ...(code ? { expCode: code.code } : {}) },
     batch: f.batch_number || parseBatch(text),
     price: parsePrice(text),
     registration: f.dar_number || parseRegistration(text),
     brandCandidates: brands.filter((b, i) => brands.findIndex((x) => x.toLowerCase() === b.toLowerCase()) === i),
     source: 'vision',
-    fields: { generic: f.generic, strength: f.strength, form: f.dosage_form, manufacturer: f.manufacturer },
+    fields: { generic: f.generic, strength: f.strength, form: f.dosage_form, manufacturer: f.manufacturer, brand: f.brand },
   };
 }
 
@@ -185,13 +206,15 @@ export function mergeReadings(front: PackReading, back: PackReading): PackReadin
           strength: front.fields?.strength || back.fields?.strength || '',
           form: front.fields?.form || back.fields?.form || '',
           manufacturer: front.fields?.manufacturer || back.fields?.manufacturer || '',
+          brand: front.fields?.brand || back.fields?.brand || '',
         }
       : undefined;
-  const exp = front.dates.exp ?? back.dates.exp;
+  // A printed, labelled expiry beats an embossed code from either side; otherwise the front's value wins.
+  const expFrom = [front.dates, back.dates].filter((d) => d.exp).sort((a, b) => Number(Boolean(a.expCode)) - Number(Boolean(b.expCode)))[0];
   const mfg = front.dates.mfg ?? back.dates.mfg;
   return {
     text: `${front.text}\n${back.text}`,
-    dates: { ...(mfg ? { mfg } : {}), ...(exp ? { exp } : {}) },
+    dates: { ...(mfg ? { mfg } : {}), ...(expFrom ? { exp: expFrom.exp } : {}), ...(expFrom?.expCode ? { expCode: expFrom.expCode } : {}) },
     batch: pick(front.batch, back.batch),
     price: pick(front.price, back.price),
     registration: pick(front.registration, back.registration),
@@ -235,4 +258,19 @@ export function isUsefulPackText(text: string): boolean {
     .filter((w) => w.length >= 3);
   if (words.length < 2) return false;
   return PACK_WORDS.test(normaliseOcrText(text)) || (words.length >= 6 && words.filter((w) => /[aeiouy]/i.test(w)).length >= 4);
+}
+
+const STRENGTH_PRINTED = /\b\d+(?:\.\d+)?\s?(?:mg|mcg|ml|gm|iu)\b|[0-9০-৯]+\s?মি\s*[.ঃ:]?\s*(?:গ্রা|লি)/i;
+const PRINTED_WORDS = /\b(?:tablets?|capsules?|syrup|suspension|injection|pharmaceuticals?|pharma|laborator(?:y|ies)|limited|ltd|usp|bp|plc)\b|ট্যাবলেট|ক্যাপসুল|ফার্মা|লিমিটেড|লিঃ/gi;
+
+/**
+ * Does the text come from the PRINTED side of a pack (name, strength, maker)? A strength ("20 mg", "১০ মি.গ্রা.")
+ * or two different pack words (Tablet, Ltd, USP, ফার্মা …). The blister side of a strip — capsules or tablets in
+ * their pockets, only an embossed code — gives OCR noise without these, and must never be matched to a medicine.
+ */
+export function looksLikePrintedSide(text: string): boolean {
+  const t = normaliseOcrText(text);
+  if (STRENGTH_PRINTED.test(t)) return true;
+  const words = new Set((t.match(PRINTED_WORDS) ?? []).map((w) => w.toLowerCase().replace(/s$/, '')));
+  return words.size >= 2;
 }

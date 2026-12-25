@@ -14,6 +14,7 @@ import { PACK_IDENTIFY } from '@/config/pack-identify';
 import { manufacturerCore, closestPrintedText } from '@/lib/rules/medicine';
 import { editDistance, foldOcrConfusions, maxTypos, queryVariants, rankKeys } from './fuzzy';
 import { formKey, nameKey, strengthKey } from './normalise';
+import { banglaToLatin, phoneticKey } from './suggest';
 import type { Product } from './repo';
 
 export interface PackEvidence {
@@ -52,6 +53,21 @@ export interface Identification {
 }
 
 // ---------- printed details ----------
+
+/**
+ * Bangla printing on strips carries the same facts as the English side: "১০ মি.গ্রা." = 10 mg, "ট্যাবলেট" = tablet.
+ * Turned into the English forms the checks below understand (digits, mg, tablet / capsule / syrup).
+ */
+export function latinisePackText(text: string): string {
+  return text
+    .replace(/[০-৯]/g, (d) => String(d.charCodeAt(0) - 0x09e6))
+    .replace(/মি\s*[.ঃ:]?\s*গ্রা\s*[.ঃ:]?/g, ' mg ')
+    .replace(/মি\s*[.ঃ:]?\s*লি\s*[.ঃ:]?/g, ' ml ')
+    .replace(/ট্যাবলেট|ট্যাবলে|ট্যাবে|ট্যাব/g, ' tablet ')
+    .replace(/ক্যাপসুল|ক্যাপ/g, ' capsule ')
+    .replace(/সিরাপ/g, ' syrup ')
+    .replace(/সাসপেনশন/g, ' suspension ');
+}
 
 const SALTS = ['sodium', 'potassium', 'calcium', 'magnesium', 'hydrochloride', 'hcl', 'maleate', 'besilate', 'besylate', 'mesylate', 'citrate', 'sulphate', 'sulfate', 'phosphate', 'succinate', 'tartrate', 'fumarate', 'acetate', 'bromide', 'hydrobromide', 'bisulfate', 'propionate', 'dipropionate', 'trihydrate', 'monohydrate'];
 const SALT_SET = new Set(SALTS);
@@ -116,6 +132,8 @@ interface DbCache {
   keys: string[];
   compact: Map<string, string[]>;
   ingredients: Set<string>;
+  /** Sound-alike key of each brand (spaces removed) → brand keys: matches Bangla printing ("ম্যাক্সপ্রো" ≈ maxpro). */
+  phonetic: Map<string, string[]>;
 }
 const caches = new WeakMap<Database.Database, DbCache>();
 function cache(db: Database.Database): DbCache {
@@ -129,7 +147,12 @@ function cache(db: Database.Database): DbCache {
     }
     const ingredients = new Set<string>();
     for (const g of db.prepare('SELECT name FROM generics').pluck().all() as string[]) for (const w of ingredientWords(g)) ingredients.add(w);
-    c = { keys, compact, ingredients };
+    const phonetic = new Map<string, string[]>();
+    for (const k of keys) {
+      const p = phoneticKey(k);
+      if (p.length >= 4) phonetic.set(p, [...(phonetic.get(p) ?? []), k]);
+    }
+    c = { keys, compact, ingredients, phonetic };
     caches.set(db, c);
   }
   return c;
@@ -205,13 +228,111 @@ function brandHits(evidence: PackEvidence, c: DbCache, log: string[]): BrandHit[
     }
     log.push(`phrase #${i + 1} "${phrase}" (penalty ${penalty.toFixed(1)}) → ${found.length ? [...new Set(found)].slice(0, 8).join(', ') : 'no brand'}`);
   });
+  for (const h of [...textBrandHits(evidence.text, c), ...banglaBrandHits(evidence.text, c)]) {
+    const prev = best.get(h.key);
+    if (!prev || h.score < prev.score) best.set(h.key, h);
+    log.push(`${/[\u0980-\u09FF]/.test(h.phrase) ? 'Bangla' : 'text'} "${h.phrase}" → ${h.key}:${h.score.toFixed(2)} (${h.match})`);
+  }
   return [...best.values()].sort((a, b) => a.score - b.score);
+}
+
+/**
+ * Brand names anywhere in the text, not only the largest lines: a strip repeats its name several times and the
+ * clearest copy is often not the biggest one OCR found. Words of 5+ letters and neighbouring word pairs are matched
+ * to database brands exactly (spaces ignored) or with one OCR slip (6+ letters). Slightly behind the largest lines.
+ */
+export function textBrandHits(text: string, c: Pick<DbCache, 'compact'>): BrandHit[] {
+  const out = new Map<string, BrandHit>();
+  const add = (key: string, score: number, phrase: string, match: BrandHit['match']) => {
+    const prev = out.get(key);
+    if (!prev || score < prev.score) out.set(key, { key, score, phrase, match });
+  };
+  const byLength = compactByLength(c.compact);
+  for (const line of text.split('\n')) {
+    const words = (line.match(/[A-Za-z][A-Za-z0-9]*(?:-\d+)?/g) ?? []).map((w) => w.toLowerCase().replace(/-/g, ''));
+    const phrases = [...words, ...words.slice(1).map((w, i) => `${words[i]}${w}`)];
+    for (const raw of phrases) {
+      const v = foldOcrConfusions(raw);
+      if (v.length < 5) continue;
+      for (const k of c.compact.get(v) ?? c.compact.get(raw) ?? []) add(k, 1, raw, 'exact');
+      if (v.length < 6) continue;
+      for (let len = v.length - 1; len <= v.length + 1; len++) {
+        for (const [ck, ks] of byLength.get(len) ?? []) {
+          if (ck !== v && editDistance(ck, v) === 1) for (const k of ks) add(k, 2, raw, 'typo');
+        }
+      }
+    }
+  }
+  return [...out.values()];
+}
+
+const compactIndex = new WeakMap<Map<string, string[]>, Map<number, Array<[string, string[]]>>>();
+function compactByLength(compact: Map<string, string[]>) {
+  let idx = compactIndex.get(compact);
+  if (!idx) {
+    idx = new Map();
+    for (const e of compact) idx.set(e[0].length, [...(idx.get(e[0].length) ?? []), e]);
+    compactIndex.set(compact, idx);
+  }
+  return idx;
+}
+
+/**
+ * Brands printed in Bangla ("ক্যান্ডিফাস্ট এসবি", "পেরিডন-১০", "ম্যাক্সপ্রো"): each Bangla word, and each pair of
+ * neighbouring words, is read aloud in Latin letters and compared by sound with the database brands — the same
+ * sound (exact), one sound off for names of 6+ letters (typo), or the brand's first word (partial).
+ */
+export function banglaBrandHits(text: string, c: Pick<DbCache, 'phonetic'>): BrandHit[] {
+  const out = new Map<string, BrandHit>();
+  const add = (key: string, score: number, phrase: string, match: BrandHit['match']) => {
+    const prev = out.get(key);
+    if (!prev || score < prev.score) out.set(key, { key, score, phrase, match });
+  };
+  const byLength = phoneticByLength(c.phonetic);
+  for (const line of text.split('\n')) {
+    const words = line.match(/[\u0980-\u09FF]{3,}/g) ?? [];
+    const phrases = [...words, ...words.slice(1).map((w, i) => `${words[i]} ${w}`)];
+    for (const phrase of phrases) {
+      for (const latin of banglaToLatin(phrase).slice(0, 3)) {
+        const p = phoneticKey(latin);
+        // Short Bangla words ("পেরি", "রসি") sound like too many brands: only names of 5+ sounds count.
+        if (p.length < 5) continue;
+        for (const k of c.phonetic.get(p) ?? []) add(k, 1, phrase, 'exact');
+        if (p.length < 6) continue;
+        // One sound off (two for long, two-word names such as "ক্যান্ডিফাস্ট এসবি" ≈ "candifast sb").
+        const allowed = p.length >= 10 ? 2 : 1;
+        for (let len = p.length - allowed; len <= p.length + allowed; len++) {
+          for (const [bp, ks] of byLength.get(len) ?? []) {
+            if (bp === p) continue;
+            const d = editDistance(bp, p);
+            if (d <= allowed) for (const k of ks) add(k, 1 + d * 0.5, phrase, 'typo');
+          }
+        }
+        // A one-word Bangla name and a brand whose first word sounds the same ("ক্যান্ডিফাস্ট" ↔ "Candifast SB").
+        for (const [bp, ks] of c.phonetic) {
+          if (bp.length > p.length && bp.startsWith(p)) for (const k of ks) if (k.includes(' ') && phoneticKey(k.split(' ')[0]!) === p) add(k, 2.5, phrase, 'partial');
+        }
+      }
+    }
+  }
+  return [...out.values()];
+}
+
+const lengthIndex = new WeakMap<Map<string, string[]>, Map<number, Array<[string, string[]]>>>();
+function phoneticByLength(phonetic: Map<string, string[]>) {
+  let idx = lengthIndex.get(phonetic);
+  if (!idx) {
+    idx = new Map();
+    for (const e of phonetic) idx.set(e[0].length, [...(idx.get(e[0].length) ?? []), e]);
+    lengthIndex.set(phonetic, idx);
+  }
+  return idx;
 }
 
 // ---------- scoring ----------
 
 function check(product: Product, evidence: PackEvidence, c: DbCache): ScoredCandidate['checks'] {
-  const text = [evidence.text, evidence.generic, evidence.strength, evidence.form, evidence.manufacturer].filter(Boolean).join('\n');
+  const text = latinisePackText([evidence.text, evidence.generic, evidence.strength, evidence.form, evidence.manufacturer].filter(Boolean).join('\n'));
 
   // Generic (and salt): what ingredients does the pack name?
   let generic: CheckResult = 'unknown';

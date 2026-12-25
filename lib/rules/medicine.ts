@@ -10,6 +10,7 @@ import { editDistance, foldOcrConfusions, maxTypos } from '@/lib/medicine/fuzzy'
 import { nameKey } from '@/lib/medicine/normalise';
 import { EXPIRY } from '@/config/expiry';
 import { compareDates, expiryEndDate, formatPackDate, parseDateValue, parsePackDates, type PackDates } from '@/lib/ocr/expiry';
+import { hasBatchLabel } from '@/lib/ocr/batch';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Duplicate generics (e.g. Napa + Ace are both paracetamol)
@@ -115,8 +116,18 @@ export function checkManufacturerSpelling(text: string, manufacturer: string | n
   return s && { code: 'manufacturerSpelling', printed: s.printed, expected: manufacturer };
 }
 
-export function checkMissingBatch(batch: string | null): SuspiciousSign | null {
-  return batch ? null : { code: 'missingBatch' };
+/**
+ * Missing batch number. When the pack text is given, it counts only where the pack PRINTS its codes: a batch label
+ * without a readable code, or printed MFG / EXP dates without any batch. On blister strips the batch and expiry are
+ * part of the code embossed in the foil, which phone OCR cannot read, so their absence there is not a sign.
+ */
+export function checkMissingBatch(batch: string | null, text?: string): SuspiciousSign | null {
+  if (batch) return null;
+  if (text !== undefined && !hasBatchLabel(text)) {
+    const printed = parsePackDates(text);
+    if (!printed.exp && !printed.mfg) return null;
+  }
+  return { code: 'missingBatch' };
 }
 
 export function checkMissingExpiry(dates: PackDates): SuspiciousSign | null {
@@ -144,7 +155,7 @@ export function findSuspiciousSigns(input: PackCheckInput): SuspiciousSign[] {
   return [
     checkBrandSpelling(input.text, input.product.brand),
     checkManufacturerSpelling(input.text, input.product.manufacturer),
-    checkMissingBatch(input.batch),
+    checkMissingBatch(input.batch, input.text),
     // A missing expiry is NOT a sign: the date is often on another side or not readable in the photo. The expiry
     // card says "Expiry date not readable — please check the pack" instead (never a guess).
     checkExpiryBeforeManufacture(input.dates),

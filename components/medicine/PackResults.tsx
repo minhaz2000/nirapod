@@ -163,7 +163,13 @@ export default function PackResults({ product, reading, alternatives, today = ne
             <dt className="text-slate-600">{t('mfg')}</dt>
             <dd>{reading.dates.mfg ? formatPackDate(reading.dates.mfg) : t('notFound')}</dd>
             <dt className="text-slate-600">{t('exp')}</dt>
-            <dd>{reading.dates.exp ? formatPackDate(reading.dates.exp) : t('notFound')}</dd>
+            <dd>
+              {reading.dates.exp
+                ? reading.dates.expCode
+                  ? t('possibleExpiry', { date: formatPackDate(reading.dates.exp) })
+                  : formatPackDate(reading.dates.exp)
+                : t('notFound')}
+            </dd>
             <dt className="text-slate-600">{t('printedPrice')}</dt>
             <dd>{reading.price ? money(reading.price.amount) : t('notFound')}</dd>
             <dt className="text-slate-600">{t('registration')}</dt>

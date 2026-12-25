@@ -44,7 +44,7 @@ describe('/api/pack/read', () => {
       expect(body.fields).toMatchObject({ brand: 'No Pain', strength: '50 mg', batch_number: 'NP2503', dar_number: '076-123-045' });
       const sent = JSON.parse((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
       expect(sent.generationConfig.responseMimeType).toBe('application/json');
-      expect(Object.keys(sent.generationConfig.responseSchema.properties)).toEqual(['brand', 'generic', 'strength', 'dosage_form', 'manufacturer', 'expiry_date', 'manufacturing_date', 'batch_number', 'dar_number', 'visible_text']);
+      expect(Object.keys(sent.generationConfig.responseSchema.properties)).toEqual(['brand', 'generic', 'strength', 'dosage_form', 'manufacturer', 'expiry_date', 'manufacturing_date', 'batch_number', 'dar_number', 'embossed_code', 'visible_text']);
       expect(sent.systemInstruction.parts[0].text).toMatch(/Never guess/);
       expect(sent.systemInstruction.parts[0].text).toMatch(/genuine or fake/);
       expect(sent.contents[0].parts[0].inlineData).toEqual({ mimeType: 'image/jpeg', data: IMAGE });

@@ -173,7 +173,9 @@ export async function generateWithFallback(
     if (i > 0 && left < 3_000) break;
     const r = await generateContent({ apiKey: cfg.apiKey, model }, body, Number.isFinite(left) ? Math.min(timeoutMs ?? left, left) : timeoutMs);
     last = { ...r, model };
-    if (r.ok || !(isRetryableOnOtherModel(r) || (budgetMs !== undefined && r.kind === 'timeout'))) return last;
+    // With a budget (a person waiting), a model that times out or rejects the request for an unclear reason may
+    // still be answered by the next model; a bad key or a blocked request is never retried.
+    if (r.ok || !(isRetryableOnOtherModel(r) || (budgetMs !== undefined && (r.kind === 'timeout' || r.kind === 'unknown')))) return last;
     const next = models[i + 1];
     if (next) console.warn(`[llm] ${op}: ${geminiModelId(model)} answered ${r.status ? `HTTP ${r.status}` : r.kind}; trying ${geminiModelId(next)}`);
   }

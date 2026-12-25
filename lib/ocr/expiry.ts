@@ -16,6 +16,11 @@ export interface PackDate {
 export interface PackDates {
   mfg?: PackDate;
   exp?: PackDate;
+  /**
+   * Set when `exp` comes from the code EMBOSSED in a strip's foil ("E0728"), not from a printed, labelled date:
+   * the app then says "Possible expiry … please check on the strip" (see lib/ocr/emboss.ts).
+   */
+  expCode?: string;
 }
 
 const MONTHS: Record<string, number> = {

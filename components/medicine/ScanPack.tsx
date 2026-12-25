@@ -22,6 +22,7 @@ import type { BrandMatch, Product } from '@/lib/medicine/repo';
 import {
   evidenceFromReading,
   isUsefulPackText,
+  looksLikePrintedSide,
   mergeReadings,
   needsCarefulPass,
   readPackPasses,
@@ -50,6 +51,12 @@ type Step =
   | { k: 'notFound'; reading: PackReading }
   /** On-phone OCR read almost nothing useful (foil glare, blur): no guesses, tips instead. */
   | { k: 'unreadable'; reading: PackReading; blurry: boolean }
+  /**
+   * The blister side of a strip (capsules / tablets in their pockets): no printed name. Only the possible expiry from
+   * the embossed code is shown, the name is "not visible on this side", and the user is asked to flip the strip.
+   * Never a medicine guessed from the shape or colour of a tablet.
+   */
+  | { k: 'otherSide'; reading: PackReading }
   /** Typed search results. */
   | { k: 'confirm'; reading: PackReading | null; matches: BrandMatch[]; noMatchFor?: string }
   | { k: 'result'; reading: PackReading | null; product: Product; alternatives: AlternativesResponse; candidates: ScoredCandidate[] }
@@ -159,8 +166,16 @@ export default function ScanPack() {
     }
     if (side === 'back' && reading) return addBack(r);
     setReading(r);
-    if (r.source !== 'vision' && !isUsefulPackText(r.text)) {
-      const blurry = photoIssues.current.some((i) => i === 'blurry' || i === 'tooSmall');
+    const blurry = photoIssues.current.some((i) => i === 'blurry' || i === 'tooSmall');
+    if (r.source === 'vision') {
+      // Blister side: the AI found no printed name, generic or strength (it is told to leave them empty there), and
+      // nothing printed is in what it saw. Markings on a tablet ("SQUARE") are never used to identify a medicine.
+      const f = r.fields;
+      if (!f?.brand?.trim() && !f?.generic && !f?.strength && !looksLikePrintedSide(r.text)) return setStep({ k: 'otherSide', reading: r });
+    } else if (!looksLikePrintedSide(r.text)) {
+      // Nothing printed read: a blurred photo is asked again; a sharp one is the blister side of a strip.
+      return setStep(blurry ? { k: 'unreadable', reading: r, blurry } : { k: 'otherSide', reading: r });
+    } else if (!isUsefulPackText(r.text)) {
       return setStep({ k: 'unreadable', reading: r, blurry });
     }
     await identify(r);
@@ -428,6 +443,30 @@ export default function ScanPack() {
           <ExpiryCard dates={step.reading.dates} />
           {backPhoto}
           {searchForm(t('notSure.typeName'))}
+          <button type="button" onClick={restart} className="min-h-12 w-full rounded-xl border-2 border-teal-800 px-4 font-bold text-teal-900">
+            {t('result.scanAnother')}
+          </button>
+        </div>
+      )}
+
+      {step.k === 'otherSide' && (
+        <div className="space-y-3" data-testid="other-side">
+          <Notice tone="info">
+            <p className="text-lg font-bold" data-testid="flip-message">
+              {t('otherSide.flip')}
+            </p>
+          </Notice>
+          <section className="rounded-2xl bg-white p-4 shadow-sm">
+            <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-600">{t('otherSide.nameLabel')}</h3>
+            <p className="text-xl font-bold" data-testid="name-not-visible">
+              {t('otherSide.notVisible')}
+            </p>
+          </section>
+          <ExpiryCard dates={step.reading.dates} />
+          <div className="space-y-2 rounded-2xl border-2 border-dashed border-teal-700 bg-white p-3" data-testid="add-printed-side">
+            <CameraCapture label={t('otherSide.photograph')} onCapture={(f) => startFromBlob(f, 'back')} />
+          </div>
+          <p className="text-sm text-slate-700">{t('otherSide.ifPrinted')}</p>
           <button type="button" onClick={restart} className="min-h-12 w-full rounded-xl border-2 border-teal-800 px-4 font-bold text-teal-900">
             {t('result.scanAnother')}
           </button>

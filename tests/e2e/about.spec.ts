@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
 
 for (const [locale, title, map, products] of [
-  ['en', "How Nirapod's AI works", '0.867', '17,589'],
-  ['bn', 'নিরাপদের AI কীভাবে কাজ করে', '০.৮৬৭', '১৭,৫৮৯'],
+  ['en', "How Nirapod's AI works", '0.867', '17,590'],
+  ['bn', 'নিরাপদের AI কীভাবে কাজ করে', '০.৮৬৭', '১৭,৫৯০'],
 ] as const) {
   test(`About (${locale}): AI flow diagram and the three cards, readable at 360 px`, async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 800 });

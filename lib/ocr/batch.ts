@@ -14,6 +14,11 @@ const NOT_A_CODE = /^(?:no|number|date|mfg|exp)$/i;
 const DATE_LIKE = /^\d{1,2}[\/\-.]\d{2,4}$/;
 const CODE = /^[A-Za-z0-9][A-Za-z0-9\-\/]{1,15}$/;
 
+/** Is a batch / lot label printed ("Batch No.", "B. No.", "Lot", "ব্যাচ নং")? */
+export function hasBatchLabel(raw: string): boolean {
+  return new RegExp(LABEL, 'i').test(normaliseOcrText(raw));
+}
+
 const isCode = (code: string | undefined): code is string =>
   Boolean(code && /\d/.test(code) && !NOT_A_CODE.test(code) && !DATE_LIKE.test(code));
 
