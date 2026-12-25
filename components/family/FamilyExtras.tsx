@@ -20,6 +20,7 @@ import OrderComingSoon from './OrderComingSoon';
 import { PlateFeed, ReactionList } from './PlateShare';
 import RefillNotices from './RefillNotices';
 import { ProposalList, ProposeCard } from './RemoteSetup';
+import Feature from './FamilyFeature';
 import VoiceList from './VoiceList';
 import VoiceRecorder from './VoiceRecorder';
 
@@ -85,41 +86,57 @@ export function ParentExtras({ state, save }: { state: FamilyState; save: (s: Fa
 
   return (
     <>
-      <ProposalList
-        proposals={state.proposals ?? []}
-        plans={plans}
-        onAccept={async (pid) => save((await acceptProposal(http, state, pid)).state)}
-        onDecline={async (pid) => save(await declineProposal(http, state, pid))}
-      />
-      <ReactionList reactions={state.reactions ?? []} />
-      <VoiceList items={voices} onToggle={(id, a) => void setVoiceActive(id, a)} onDelete={(id) => void deleteVoiceLocal(id)} />
+      <Feature id="remote">
+        <ProposalList
+          proposals={state.proposals ?? []}
+          plans={plans}
+          onAccept={async (pid) => save((await acceptProposal(http, state, pid)).state)}
+          onDecline={async (pid) => save(await declineProposal(http, state, pid))}
+        />
+      </Feature>
+      <Feature id="plate">
+        <ReactionList reactions={state.reactions ?? []} />
+      </Feature>
+      <Feature id="voice">
+        <VoiceList items={voices} onToggle={(id, a) => void setVoiceActive(id, a)} onDelete={(id) => void deleteVoiceLocal(id)} />
+      </Feature>
 
-      <section className={card} data-testid="refill-status">
-        <h3 className="flex items-center gap-2 font-bold">
-          <Icon name="pill" size={20} /> {t('refill.parentTitle')}
-        </h3>
-        <p className="text-sm text-slate-700">{t('refill.parentIntro', { days: REFILL_WARNING_DAYS })}</p>
-        {counted.length === 0 ? (
-          <p className="text-slate-700">{t('refill.none')}</p>
-        ) : (
-          <ul className="space-y-1">
-            {counted.map(({ p, s }) => (
-              <li key={p.id} data-testid="refill-line" data-low={String(s!.low)} className={s!.low ? 'font-bold text-amber-900' : ''}>
-                {s!.daysLeft === null
-                  ? t('refill.pills', { brand: p.brand, strength: p.strength, pills: s!.pillsLeft })
-                  : t('refill.left', { brand: p.brand, strength: p.strength, days: s!.daysLeft })}
-              </li>
-            ))}
-          </ul>
-        )}
-        <Link href="/diabetes" className="flex min-h-12 items-center justify-center rounded-xl border-2 border-teal-800 px-4 font-bold text-teal-900">
-          {t('refill.openMedicines')}
-        </Link>
-        {counted.some((x) => x.s!.low) && <OrderComingSoon />}
-      </section>
+      <Feature id="refill">
+        <section className={card} data-testid="refill-status">
+          <h3 className="flex items-center gap-2 font-bold">
+            <Icon name="pill" size={20} /> {t('refill.parentTitle')}
+          </h3>
+          <p className="text-sm text-slate-700">{t('refill.parentIntro', { days: REFILL_WARNING_DAYS })}</p>
+          {counted.length === 0 ? (
+            <p className="text-slate-700">{t('refill.none')}</p>
+          ) : (
+            <ul className="space-y-1">
+              {counted.map(({ p, s }) => (
+                <li key={p.id} data-testid="refill-line" data-low={String(s!.low)} className={s!.low ? 'font-bold text-amber-900' : ''}>
+                  {s!.daysLeft === null
+                    ? t('refill.pills', {
+                        brand: p.brand,
+                        strength: p.strength,
+                        pills: s!.pillsLeft,
+                      })
+                    : t('refill.left', {
+                        brand: p.brand,
+                        strength: p.strength,
+                        days: s!.daysLeft,
+                      })}
+                </li>
+              ))}
+            </ul>
+          )}
+          <Link href="/diabetes" className="flex min-h-12 items-center justify-center rounded-xl border-2 border-teal-800 px-4 font-bold text-teal-900">
+            {t('refill.openMedicines')}
+          </Link>
+          {counted.some((x) => x.s!.low) && <OrderComingSoon />}
+        </section>
+      </Feature>
 
       {summary && (
-        <div className="space-y-2">
+        <Feature id="story">
           <MonthlySummaryCard summary={summary} unit={unit} title={t('summary.title')} />
           <p className="text-sm text-slate-700">{t('summary.parentIntro')}</p>
           {hasMembers && (
@@ -150,7 +167,7 @@ export function ParentExtras({ state, save }: { state: FamilyState; save: (s: Fa
               {t(`summary.${shared}`)}
             </p>
           )}
-        </div>
+        </Feature>
       )}
     </>
   );
@@ -169,27 +186,41 @@ export function MemberExtras({ state, save }: { state: FamilyState; save: (s: Fa
   }, [unseenPlates, save, state]);
   return (
     <>
-      <PlateFeed plates={state.plates ?? []} parentLabel={parent} onReact={async (sid, emoji, msg) => save(await sendReaction(http, state, sid, emoji, msg))} />
-      <ProposeCard
-        parentLabel={parent}
-        meds={state.meds ?? []}
-        sent={state.sentProposals ?? []}
-        onSend={async (body, label) => save(await sendProposal(http, state, body, label))}
-      />
-      <VoiceRecorder
-        parentLabel={parent}
-        sent={state.sentVoices}
-        onSend={async (v) => save(await sendVoice(http, state, v))}
-        onRemove={async (rid) => save(await deleteVoice(http, state, rid))}
-      />
-      <RefillNotices notices={state.refills ?? []} parentLabel={parent} />
-      {latest ? (
-        <MonthlySummaryCard summary={latest} unit={unit} title={t('memberTitle', { parent })} />
-      ) : (
-        <p className="text-slate-700" data-testid="summary-none">
-          {t('noneYet', { parent })}
-        </p>
-      )}
+      <Feature id="plate">
+        <PlateFeed
+          plates={state.plates ?? []}
+          parentLabel={parent}
+          onReact={async (sid, emoji, msg) => save(await sendReaction(http, state, sid, emoji, msg))}
+        />
+      </Feature>
+      <Feature id="remote">
+        <ProposeCard
+          parentLabel={parent}
+          meds={state.meds ?? []}
+          sent={state.sentProposals ?? []}
+          onSend={async (body, label) => save(await sendProposal(http, state, body, label))}
+        />
+      </Feature>
+      <Feature id="voice">
+        <VoiceRecorder
+          parentLabel={parent}
+          sent={state.sentVoices}
+          onSend={async (v) => save(await sendVoice(http, state, v))}
+          onRemove={async (rid) => save(await deleteVoice(http, state, rid))}
+        />
+      </Feature>
+      <Feature id="refill">
+        <RefillNotices notices={state.refills ?? []} parentLabel={parent} />
+      </Feature>
+      <Feature id="story">
+        {latest ? (
+          <MonthlySummaryCard summary={latest} unit={unit} title={t('memberTitle', { parent })} />
+        ) : (
+          <p className="text-slate-700" data-testid="summary-none">
+            {t('noneYet', { parent })}
+          </p>
+        )}
+      </Feature>
     </>
   );
 }

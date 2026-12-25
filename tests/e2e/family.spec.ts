@@ -1,6 +1,6 @@
 /**
  * Family Plan on the default test server, where the relay is NOT connected (no Redis / VAPID):
- * live features (check-in, voice reminders, refill alerts, emergency alerts, monthly summary) point to the family hub, which says "not connected yet"; the other
+ * live feature cards open a notice in the family hub that says why they cannot work here ("not connected yet"); the other
  * cards still open a two-phone mock-up labelled "not live yet"; demo mode runs the full flow with two simulated
  * phones in one browser, with no server. The real relay flow is in family-relay.family.spec.ts.
  */
@@ -18,7 +18,7 @@ async function noHorizontalScroll(page: Page) {
 }
 
 for (const locale of ['en', 'bn'] as const) {
-  test(`${locale}: live cards go to the family hub; every other card opens its preview with the "not live yet" label`, async ({ page }) => {
+  test(`${locale}: live cards explain in the family hub why they cannot work here; every other card opens its preview with the "not live yet" label`, async ({ page }) => {
     const x = TEXT[locale];
     await page.goto(`/${locale}/family`);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(x.title);
@@ -34,7 +34,12 @@ for (const locale of ['en', 'bn'] as const) {
       expect((await card.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       await expect(card.locator('svg')).toHaveCount(1); // inline SVG icon
       if (live) {
-        await expect(card).toHaveAttribute('href', '#family-hub');
+        // Never a silent no-op: the hub says why the feature cannot work on this server.
+        await card.click();
+        const notice = page.getByTestId('family-feature-notice');
+        await expect(notice).toHaveAttribute('data-feature', id);
+        await expect(notice).toHaveAttribute('data-reason', 'notConnected');
+        await expect(notice).toBeInViewport();
         continue;
       }
 
@@ -61,7 +66,7 @@ for (const locale of ['en', 'bn'] as const) {
   });
 }
 
-test('page: headline, "not connected yet", privacy box, planned price, disabled "Coming soon", no sign-up form', async ({ page }) => {
+test('page: headline, "not connected yet", privacy box, planned price, "Coming soon" explains why, no sign-up form', async ({ page }) => {
   await page.goto('/en/family');
   await expect(page.getByTestId('family-headline')).toHaveText("Stay close to your parents' health, even from far away.");
   await expect(page.getByTestId('family-hub')).toHaveAttribute('data-connected', 'false');
@@ -72,8 +77,10 @@ test('page: headline, "not connected yet", privacy box, planned price, disabled 
   );
   await expect(page.getByTestId('family-price')).toContainText('Planned price: about BDT 99–149 per month');
   await expect(page.getByTestId('family-price')).toContainText('Not available yet');
-  await expect(page.getByTestId('family-coming-soon')).toBeDisabled();
   await expect(page.getByTestId('family-plan').locator('input:not([data-testid="sms-switch"]), form, textarea')).toHaveCount(0);
+  await page.getByTestId('family-coming-soon').click();
+  await expect(page.getByTestId('family-coming-soon-info')).toContainText('Payment is not available yet');
+  await expect(page.getByTestId('family-coming-soon-info').getByRole('link')).toHaveAttribute('href', '/en/settings');
   await expect(page.getByTestId('emergency-button').first()).toBeVisible(); // rule 11
 });
 

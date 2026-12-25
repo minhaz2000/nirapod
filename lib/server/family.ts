@@ -76,12 +76,27 @@ export function getFamilyStore(): RelayStore | null {
 }
 
 /** Telegram alert via n8n: all three variables are needed (and Redis for link codes and rate limits). */
-export function telegramEnv(): { webhookUrl: string; secret: string; bot: string } | null {
+/** The n8n mode's settings, or null. */
+export function n8nTelegramEnv(): { webhookUrl: string; secret: string; bot: string } | null {
   const webhookUrl = process.env.N8N_WEBHOOK_URL;
   const secret = process.env.N8N_WEBHOOK_SECRET;
   const bot = process.env.TELEGRAM_BOT_USERNAME?.replace(/^@/, '');
   if (!webhookUrl || !secret || !bot || !/^https?:\/\//.test(webhookUrl) || !/^[A-Za-z0-9_]{5,32}$/.test(bot)) return null;
   return { webhookUrl, secret, bot };
+}
+
+/**
+ * The direct mode's settings (bot token + webhook secret), or null. TELEGRAM_BOT_USERNAME is optional here: when it
+ * is missing the username is asked from Telegram (getMe) once. TELEGRAM_TEST_API_BASE points at a local mock in
+ * e2e tests and is refused on Vercel.
+ */
+export function directTelegramEnv(): { token: string; webhookSecret: string; bot: string | null; apiBase: string } | null {
+  const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
+  const webhookSecret = process.env.TELEGRAM_WEBHOOK_SECRET?.trim();
+  if (!token || !webhookSecret || !/^\d{3,15}:[A-Za-z0-9_-]{20,80}$/.test(token) || !/^[A-Za-z0-9_-]{16,256}$/.test(webhookSecret)) return null;
+  const bot = process.env.TELEGRAM_BOT_USERNAME?.replace(/^@/, '') || null;
+  const testBase = !process.env.VERCEL ? process.env.TELEGRAM_TEST_API_BASE : undefined;
+  return { token, webhookSecret, bot: bot && /^[A-Za-z0-9_]{5,32}$/.test(bot) ? bot : null, apiBase: testBase || 'https://api.telegram.org' };
 }
 
 let relay: FamilyRelay | null | undefined;

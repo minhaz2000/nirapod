@@ -19,13 +19,98 @@ import {
 } from '@/lib/family/client';
 import { clearFamily, http, leaveAndForget } from '@/lib/family/local';
 import { clearVoices } from '@/lib/family/voice-local';
-import { familyPremiumActive } from '@/lib/premium/family';
+import { FAMILY_FREE_FEATURES, familyPremiumActive, type FamilyFeatureId } from '@/lib/premium/family';
 import CheckinStatusCard from './CheckinStatusCard';
+import Feature, { type LiveFeature } from './FamilyFeature';
 import FamilyDemo from './FamilyDemo';
 import { MemberExtras, ParentExtras } from './FamilyExtras';
 import FamilyNotifications from './FamilyNotifications';
 import InviteCard from './InviteCard';
 import { useFamily } from './useFamily';
+
+/** Fired by the feature cards below the hub (FamilyPlan) with a FamilyFeatureId as `detail`. */
+export const FAMILY_FEATURE_EVENT = 'nirapod:family-feature';
+
+/** Where a feature lives outside the Family page, per role (a link is shown with the explanation). */
+const ELSEWHERE: Partial<
+  Record<
+    LiveFeature,
+    {
+      parent?: '/' | '/diabetes' | '/emergency';
+      member?: '/' | '/diabetes' | '/emergency';
+    }
+  >
+> = {
+  checkin: { parent: '/' },
+  plate: { parent: '/diabetes' },
+  emergency: { parent: '/emergency' },
+  refill: { parent: '/diabetes' },
+};
+/** Features that need at least one approved family member on the parent's phone. */
+const NEEDS_MEMBER: readonly LiveFeature[] = ['checkin', 'voice', 'remote', 'plate', 'story', 'emergency'];
+
+type FocusReason = 'notConnected' | 'noFamily' | 'removed' | 'pending' | 'locked' | 'needMember' | 'here';
+
+export function featureFocusReason(opts: { id: LiveFeature; connected: boolean; state: FamilyState | null; premium: boolean }): FocusReason {
+  const { id, connected, state, premium } = opts;
+  if (!connected) return 'notConnected';
+  if (!state) return 'noFamily';
+  if (state.removed) return 'removed';
+  if (state.role === 'member' && state.status === 'pending') return 'pending';
+  if (!premium && !FAMILY_FREE_FEATURES.includes(id)) return 'locked';
+  if (state.role === 'parent' && !Object.keys(state.members ?? {}).length && NEEDS_MEMBER.includes(id)) return 'needMember';
+  return 'here';
+}
+
+/**
+ * Answer to a feature card tap: scrolls to the feature on this phone and highlights it, or explains why it is not
+ * available yet (not paired, waiting for approval, Premium) and what to do — never a silent no-op.
+ */
+function FeatureFocus({ id, reason, state, onClose }: { id: LiveFeature; reason: FocusReason; state: FamilyState | null; onClose: () => void }) {
+  const t = useTranslations('family.focus');
+  const tf = useTranslations('family.features');
+  const role = state?.role === 'member' ? 'member' : 'parent';
+  const parent = state?.parentLabel ?? '';
+  const elsewhere = reason === 'here' ? ELSEWHERE[id]?.[role] : undefined;
+  useEffect(() => {
+    const found = reason === 'here' ? document.getElementById(`family-feature-${id}`) : null;
+    // An empty section (nothing shared yet) has no height: the notice itself, which says so, is shown instead.
+    const target = found && found.offsetHeight > 0 ? found : null;
+    const el = target ?? document.getElementById('family-feature-notice');
+    el?.scrollIntoView({ block: 'start' });
+    if (!target) return;
+    target.dataset.highlight = 'true';
+    const off = setTimeout(() => delete target.dataset.highlight, 2500);
+    return () => clearTimeout(off);
+  }, [id, reason]);
+  const tone = reason === 'here' ? 'border-teal-700 bg-teal-50 text-teal-950' : 'border-amber-600 bg-amber-50 text-amber-950';
+  return (
+    <div
+      id="family-feature-notice"
+      role="status"
+      data-testid="family-feature-notice"
+      data-feature={id}
+      data-reason={reason}
+      className={`scroll-mt-20 space-y-2 rounded-2xl border-2 p-3 ${tone}`}
+    >
+      <p className="font-bold">{tf(`${id}.title`)}</p>
+      <p>{reason === 'here' ? t(`where.${id}.${role}`, { parent }) : t(reason, { parent })}</p>
+      {reason === 'locked' && (
+        <Link href="/settings" data-testid="focus-open-settings" className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
+          {t('openSettings')}
+        </Link>
+      )}
+      {elsewhere && (
+        <Link href={elsewhere} data-testid="focus-go" className="flex min-h-12 items-center justify-center rounded-xl bg-teal-800 px-4 font-bold text-white">
+          {t(`go.${elsewhere === '/' ? 'home' : elsewhere.slice(1)}`)}
+        </Link>
+      )}
+      <button type="button" onClick={onClose} data-testid="focus-close" className="min-h-11 font-semibold underline underline-offset-4">
+        {t('close')}
+      </button>
+    </div>
+  );
+}
 
 const card = 'space-y-3 rounded-2xl bg-white p-4 shadow-sm';
 const primary = 'min-h-12 w-full rounded-xl bg-teal-800 px-4 font-bold text-white disabled:opacity-60';
@@ -38,6 +123,15 @@ export default function FamilyHub() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const premium = familyPremiumActive({ demoMode });
+  const [focus, setFocus] = useState<{ id: LiveFeature; n: number } | null>(null);
+  useEffect(() => {
+    const on = (e: Event) => {
+      const id = (e as CustomEvent<FamilyFeatureId>).detail;
+      if (id !== 'visit') setFocus((f) => ({ id, n: (f?.n ?? 0) + 1 }));
+    };
+    window.addEventListener(FAMILY_FEATURE_EVENT, on);
+    return () => window.removeEventListener(FAMILY_FEATURE_EVENT, on);
+  }, []);
 
   return (
     <div className="space-y-4">
@@ -46,6 +140,20 @@ export default function FamilyHub() {
           <Icon name="users" size={22} /> {t('title')}
         </h2>
         {!ready && <p>{t('loading')}</p>}
+        {ready && focus && (
+          <FeatureFocus
+            key={focus.n}
+            id={focus.id}
+            reason={featureFocusReason({
+              id: focus.id,
+              connected,
+              state,
+              premium,
+            })}
+            state={state}
+            onClose={() => setFocus(null)}
+          />
+        )}
         {ready && !connected && (
           <div data-testid="family-not-connected">
             <Notice tone="warning">
@@ -161,11 +269,23 @@ function ParentView({ state, save, premium }: { state: FamilyState; save: (s: Fa
                 <p className="font-semibold">{r.name ?? t('requests.unknown')}</p>
                 <div className="grid grid-cols-2 gap-2">
                   {r.name !== null && (
-                    <button type="button" disabled={busy === r.id} data-testid="request-approve" className="min-h-12 rounded-xl bg-teal-800 px-3 font-bold text-white" onClick={() => act(r.id, () => approveDevice(http, state, r))}>
+                    <button
+                      type="button"
+                      disabled={busy === r.id}
+                      data-testid="request-approve"
+                      className="min-h-12 rounded-xl bg-teal-800 px-3 font-bold text-white"
+                      onClick={() => act(r.id, () => approveDevice(http, state, r))}
+                    >
                       {t('requests.approve')}
                     </button>
                   )}
-                  <button type="button" disabled={busy === r.id} data-testid="request-reject" className={secondary} onClick={() => act(r.id, () => removeDevice(http, state, r.id))}>
+                  <button
+                    type="button"
+                    disabled={busy === r.id}
+                    data-testid="request-reject"
+                    className={secondary}
+                    onClick={() => act(r.id, () => removeDevice(http, state, r.id))}
+                  >
                     {t('requests.reject')}
                   </button>
                 </div>
@@ -184,7 +304,12 @@ function ParentView({ state, save, premium }: { state: FamilyState; save: (s: Fa
             {members.map(([id, m]) => (
               <li key={id} className="flex items-center justify-between gap-2 py-2" data-testid="family-device" data-name={m.name}>
                 <span className="min-w-0 font-semibold break-words">{m.name}</span>
-                <button type="button" disabled={busy === id} data-testid="device-remove" className="min-h-11 shrink-0 rounded-xl border-2 border-red-700 px-3 font-semibold text-red-800" onClick={() =>
+                <button
+                  type="button"
+                  disabled={busy === id}
+                  data-testid="device-remove"
+                  className="min-h-11 shrink-0 rounded-xl border-2 border-red-700 px-3 font-semibold text-red-800"
+                  onClick={() =>
                     act(
                       id,
                       async () => {
@@ -194,7 +319,8 @@ function ParentView({ state, save, premium }: { state: FamilyState; save: (s: Fa
                       },
                       'removed',
                     )
-                  }>
+                  }
+                >
                   {t('devices.remove')}
                 </button>
               </li>
@@ -211,24 +337,48 @@ function ParentView({ state, save, premium }: { state: FamilyState; save: (s: Fa
       <section className={card} data-testid="family-settings">
         <h3 className="font-bold">{t('settings.title')}</h3>
         {premium && (
-          <div className="space-y-2">
+          <Feature id="checkin">
             <label className="block">
               <span className="font-semibold">{t('settings.deadline')}</span>
-              <input type="time" value={deadline} onChange={(e) => setDeadline(e.target.value)} data-testid="deadline-input" className="mt-1 min-h-12 w-full rounded-xl border-2 border-slate-400 px-3 text-lg" />
+              <input
+                type="time"
+                value={deadline}
+                onChange={(e) => setDeadline(e.target.value)}
+                data-testid="deadline-input"
+                className="mt-1 min-h-12 w-full rounded-xl border-2 border-slate-400 px-3 text-lg"
+              />
             </label>
-            <button type="button" className={secondary} data-testid="deadline-save" disabled={busy === 'deadline'} onClick={() => act('deadline', () => setCheckinDeadline(http, state, deadline), 'saved')}>
+            <button
+              type="button"
+              className={secondary}
+              data-testid="deadline-save"
+              disabled={busy === 'deadline'}
+              onClick={() => act('deadline', () => setCheckinDeadline(http, state, deadline), 'saved')}
+            >
               {t('settings.save')}
             </button>
-            {notice === 'saved' && <p role="status" className="text-green-800">{t('settings.saved')}</p>}
-          </div>
+            {notice === 'saved' && (
+              <p role="status" className="text-green-800">
+                {t('settings.saved')}
+              </p>
+            )}
+          </Feature>
         )}
-        <label className="flex min-h-11 cursor-pointer items-start gap-3">
-          <input type="checkbox" checked={!!state.shareLocation} onChange={(e) => save({ ...state, shareLocation: e.target.checked })} data-testid="share-location" className="mt-1 size-6 shrink-0 accent-teal-800" />
-          <span>
-            <span className="block font-semibold">{t('settings.location')}</span>
-            <span className="block text-sm text-slate-700">{t('settings.locationHint')}</span>
-          </span>
-        </label>
+        <Feature id="emergency">
+          <label className="flex min-h-11 cursor-pointer items-start gap-3">
+            <input
+              type="checkbox"
+              checked={!!state.shareLocation}
+              onChange={(e) => save({ ...state, shareLocation: e.target.checked })}
+              data-testid="share-location"
+              className="mt-1 size-6 shrink-0 accent-teal-800"
+            />
+            <span>
+              <span className="block font-semibold">{t('settings.location')}</span>
+              <span className="block text-sm text-slate-700">{t('settings.locationHint')}</span>
+            </span>
+          </label>
+        </Feature>
         {notice === 'failed' && <p className="text-red-800">{t('failed')}</p>}
       </section>
       {premium && <ParentExtras state={state} save={save} />}
@@ -266,26 +416,38 @@ function MemberView({
       </p>
       {premium ? (
         <>
-          <CheckinStatusCard parentLabel={parent} parentPhone={state.parentPhone} lastCheckinAt={state.lastCheckinAt} deadline={state.checkinDeadline} />
+          <Feature id="checkin">
+            <CheckinStatusCard parentLabel={parent} parentPhone={state.parentPhone} lastCheckinAt={state.lastCheckinAt} deadline={state.checkinDeadline} />
+          </Feature>
           <MemberExtras state={state} save={save} />
         </>
       ) : (
         <Notice>{t('premiumLocked')}</Notice>
       )}
-      {alerts.length > 0 && (
-        <section className={card} data-testid="family-alert-history">
-          <h3 className="font-bold">{ta('recent')}</h3>
-          <ul className="space-y-1">
-            {alerts.map((a) => (
-              <li key={a.id} className="text-sm">
-                {ta(a.event, { parent, time: format.dateTime(new Date(a.at), { hour: 'numeric', minute: '2-digit', day: 'numeric', month: 'short' }) })}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      {state.keyChangedAt && <p className="text-sm text-slate-700">{t('keyChanged')}</p>}
-      <FamilyNotifications state={state} vapidPublicKey={vapidPublicKey} />
+      <Feature id="emergency">
+        {alerts.length > 0 && (
+          <section className={card} data-testid="family-alert-history">
+            <h3 className="font-bold">{ta('recent')}</h3>
+            <ul className="space-y-1">
+              {alerts.map((a) => (
+                <li key={a.id} className="text-sm">
+                  {ta(a.event, {
+                    parent,
+                    time: format.dateTime(new Date(a.at), {
+                      hour: 'numeric',
+                      minute: '2-digit',
+                      day: 'numeric',
+                      month: 'short',
+                    }),
+                  })}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {state.keyChangedAt && <p className="text-sm text-slate-700">{t('keyChanged')}</p>}
+        <FamilyNotifications state={state} vapidPublicKey={vapidPublicKey} />
+      </Feature>
     </>
   );
 }
@@ -296,7 +458,12 @@ function LeaveButton({ role }: { role: 'parent' | 'member' }) {
   const [busy, setBusy] = useState(false);
   if (!confirm) {
     return (
-      <button type="button" data-testid="family-leave" onClick={() => setConfirm(true)} className="min-h-12 w-full rounded-xl border-2 border-red-700 px-4 font-bold text-red-800">
+      <button
+        type="button"
+        data-testid="family-leave"
+        onClick={() => setConfirm(true)}
+        className="min-h-12 w-full rounded-xl border-2 border-red-700 px-4 font-bold text-red-800"
+      >
         {role === 'parent' ? t('parent') : t('member')}
       </button>
     );

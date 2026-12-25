@@ -191,7 +191,7 @@ Step 4 items (Premium; demo mode unlocks them), sealed the same way:
   the family code (both tested). A child reacts with one of 4 emoji (👏 ❤️ 💪 🙂) and one of 4 preset kind messages —
   no free text, no food or medicine advice.
 
-## Telegram alert via n8n (optional, opt-in)
+## Telegram alert (optional, opt-in): direct mode or n8n
 
 A separate switch, “Also alert on Telegram”, off by default. When the user taps Call 999 or saves a sugar reading
 below 3.9 mmol/L, up to 3 family members also get a Telegram message. **It is not end-to-end encrypted by Nirapod:** it
@@ -199,6 +199,23 @@ passes through n8n and Telegram as plain text, and the app says so next to the s
 `event` (`low_sugar` | `emergency_999`), `displayName` (typed by the user, redacted with `lib/privacy/redact.ts`),
 `chatIds` (≤ 3), `time`, `locationUrl` (only if the user turned location on) and `locale` — never a glucose value, a
 medicine or a diagnosis. It is free (rule 11).
+
+**Direct mode (recommended, no n8n needed).** When `TELEGRAM_BOT_TOKEN` is set, the server sends alerts itself with
+the Telegram Bot API `sendMessage`, and Telegram posts `/start <code>` and `/stop` to
+`POST /api/family/telegram/webhook`. Every webhook call must carry `X-Telegram-Bot-Api-Secret-Token` equal to
+`TELEGRAM_WEBHOOK_SECRET` (set once with `setWebhook`'s `secret_token`); otherwise it is refused with 401. Same fields,
+redaction, one-time 10-minute link codes and rate limits as the n8n mode. Direct mode wins when both are configured.
+
+| Variable | Purpose |
+|---|---|
+| `TELEGRAM_BOT_TOKEN` | Bot token from @BotFather (server only) |
+| `TELEGRAM_WEBHOOK_SECRET` | 16–256 characters of `A–Z a–z 0–9 _ -`; the same value goes into `setWebhook?secret_token=` |
+| `TELEGRAM_BOT_USERNAME` | Optional in direct mode (asked from Telegram's `getMe` when missing) |
+
+Register the webhook once (open in a browser; placeholders, never commit real values):
+`https://api.telegram.org/bot<TOKEN>/setWebhook?url=https://<your-domain>/api/family/telegram/webhook&secret_token=<TELEGRAM_WEBHOOK_SECRET>`
+
+**n8n mode.**
 
 | Variable | Purpose |
 |---|---|

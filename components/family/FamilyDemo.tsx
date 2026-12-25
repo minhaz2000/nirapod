@@ -89,6 +89,7 @@ function demoMonth(now: number, plan: MedicinePlan) {
 export default function FamilyDemo() {
   const t = useTranslations('family.demo');
   const [transport, setTransport] = useState(() => new MemoryTransport());
+  const [resetDone, setResetDone] = useState(false);
   const [parent, setParent] = useState<FamilyState | null>(null);
   const [child, setChild] = useState<FamilyState | null>(null);
   const [requests, setRequests] = useState<JoinRequest[]>([]);
@@ -409,10 +410,17 @@ export default function FamilyDemo() {
           setPlan(demoPlan(Date.now()));
           setRefillTold(false);
           setSimpleOn(false);
+          setResetDone(true);
+          document.querySelector('[data-testid="family-demo"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }}
       >
         {t('reset')}
       </button>
+      {resetDone && !parent && (
+        <p role="status" className="text-green-800" data-testid="demo-reset-done">
+          {t('resetDone')}
+        </p>
+      )}
     </section>
   );
 }

@@ -123,7 +123,7 @@ export default function TelegramAlertCard() {
             </span>
           </label>
           <div className="rounded-xl border-2 border-amber-600 bg-amber-50 p-3 text-amber-950" data-testid="telegram-warning">
-            <p className="font-bold">{t('warning')}</p>
+            <p className="font-bold">{status.mode === 'direct' ? t('warningDirect') : t('warning')}</p>
             <p className="mt-1 text-sm">
               <span className="font-semibold">{t('fieldsTitle')}</span> {t('fields')}
             </p>

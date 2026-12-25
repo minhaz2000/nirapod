@@ -1095,7 +1095,9 @@
     "price": {
       "line": "Planned price: about BDT 99–149 per month",
       "notYet": "Not available yet",
-      "button": "Coming soon"
+      "button": "Coming soon",
+      "why": "Payment is not available yet, so Premium cannot be bought. To try every Family feature now, turn on demo mode in Settings. Emergency alerts to family are always free.",
+      "openSettings": "Open Settings"
     },
     "free": "Skin screening, Medicine Safety and Emergency are free. In the Diabetes Companion, the plate signal, blood sugar entry and low-sugar help stay free after the trial.",
     "homeCard": {
@@ -1132,7 +1134,9 @@
         "words": "Show a 6-word code instead",
         "wordsBody": "Type these words on your child's phone within 10 minutes. They work once.",
         "wordsFailed": "Could not make a code. Please try again.",
-        "full": "Your family has the most phones allowed ({max})."
+        "full": "Your family has the most phones allowed ({max}).",
+        "copiedHint": "Link copied. Paste it in a message to your family member (WhatsApp, SMS…).",
+        "manual": "This browser cannot copy or share here. Press and hold the link below to copy it, or use the QR code or the 6-word code."
       },
       "requests": {
         "title": "Waiting for your approval",
@@ -1273,7 +1277,8 @@
       "summaryShare": "Share this month's summary",
       "reminderTimes": "{brand} reminders: {times} (dose as written: {dose})",
       "simpleOnParent": "Simple mode is on (on this simulated phone).",
-      "plateShare": "Share a sample plate"
+      "plateShare": "Share a sample plate",
+      "resetDone": "The demo started again: tap \"Set up family\" on the parent phone."
     },
     "voice": {
       "title": "Voice reminders",
@@ -1384,7 +1389,8 @@
       "smsSoon": "শিগগিরই আসছে / Coming soon",
       "smsHint": "SMS alerts are planned. No SMS is sent today.",
       "free": "Telegram alerts are part of emergency alerts: free for everyone.",
-      "open": "Open in Telegram"
+      "open": "Open in Telegram",
+      "warningDirect": "This message is NOT end-to-end encrypted by Nirapod. It passes through Nirapod's server and Telegram in plain text."
     },
     "remote": {
       "childTitle": "Suggest a change on {parent}'s phone",
@@ -1451,6 +1457,51 @@
       "reactionsTitle": "Your family reacted",
       "reactionLine": "{name}: {emoji} {message}",
       "notify": "{parent} shared a plate with you."
+    },
+    "focus": {
+      "notConnected": "Family sharing is not connected on this server yet, so this feature cannot work here. Emergency (999) still works.",
+      "noFamily": "Set up your family first: on the parent's phone tap \"This is the parent's phone — set up my family\"; on the child's phone tap \"I want to join my parent's family\" and enter the code.",
+      "removed": "This phone was removed from the family. Tap \"Remove family data from this phone\", then join again with a new code.",
+      "pending": "Waiting for {parent} to approve this phone. Ask {parent} to open Family on their phone and tap \"Approve\". The features open here right after.",
+      "locked": "This is part of Premium, which cannot be bought yet. To try it now (for example on stage), turn on demo mode in Settings. Emergency alerts to family are always free.",
+      "needMember": "No family member has joined yet. Share the invite below (QR, link or 6-word code), then approve their request here.",
+      "openSettings": "Open Settings (demo mode)",
+      "close": "Close",
+      "go": {
+        "home": "Open the home screen",
+        "diabetes": "Open Diabetes Companion",
+        "emergency": "Open Emergency"
+      },
+      "where": {
+        "checkin": {
+          "parent": "Tap the big green \"I'm fine today\" button on the home screen once a day. Set the check-in time below.",
+          "member": "Here: whether {parent} checked in today, and a call button if not."
+        },
+        "voice": {
+          "parent": "Here: voice reminders recorded by your family. Turn each one on or off.",
+          "member": "Here: record a short reminder in your voice; it plays on {parent}'s phone at the chosen time."
+        },
+        "remote": {
+          "parent": "Here: reminder changes suggested by your family. Nothing changes until you tap \"Accept\". None yet if this is empty.",
+          "member": "Here: suggest a reminder time or simple mode for {parent}. {parent} must accept it on their own phone; the dose never changes."
+        },
+        "refill": {
+          "parent": "Here: how many days of each medicine are left. Medicines are added in Diabetes Companion.",
+          "member": "Here: refill alerts from {parent}'s phone appear when a medicine is running low. None yet if this is empty."
+        },
+        "emergency": {
+          "parent": "When you call 999 or a danger sign is found, your family is alerted automatically. Choose here whether your location is shared.",
+          "member": "Here: emergency alerts from {parent}. Turn on notifications so they reach you."
+        },
+        "plate": {
+          "parent": "After checking a plate in Diabetes Companion, tap \"Share with family\". Reactions from your family appear here.",
+          "member": "Here: plates {parent} shared. Send an encouraging reaction. None yet if this is empty."
+        },
+        "story": {
+          "parent": "Here: this month's summary made on your phone. Tap \"Share with family\" to send it to your family.",
+          "member": "Here: the monthly summary {parent} shared."
+        }
+      }
     }
   },
   "assistant": {

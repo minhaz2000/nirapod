@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import Icon, { type IconName } from '@/components/Icon';
+import { Link } from '@/i18n/navigation';
 import { FAMILY_FEATURES, type FamilyFeatureId, type FamilyStatus } from '@/lib/premium/family';
-import FamilyHub from './FamilyHub';
+import FamilyHub, { FAMILY_FEATURE_EVENT } from './FamilyHub';
 import FamilyPreview from './FamilyPreviews';
 import TelegramAlertCard from './TelegramAlertCard';
 
@@ -56,14 +57,16 @@ export default function FamilyPlan() {
           {FAMILY_FEATURES.map((f) => (
             <li key={f.id}>
               {f.status === 'live' ? (
-                <a
-                  href="#family-hub"
+                <button
+                  type="button"
                   data-testid={`family-card-${f.id}`}
                   data-status={f.status}
+                  // Opens the feature in the Family hub above, or says clearly why it is not available yet.
+                  onClick={() => window.dispatchEvent(new CustomEvent(FAMILY_FEATURE_EVENT, { detail: f.id }))}
                   className="flex h-full min-h-28 w-full flex-col gap-2 rounded-2xl border-2 border-green-700 bg-white p-4 text-left shadow-sm hover:shadow-md focus-visible:outline-4 focus-visible:outline-teal-800"
                 >
                   <CardBody id={f.id} icon={f.icon} status={f.status} cta={t('openLive')} />
-                </a>
+                </button>
               ) : (
                 <button
                   type="button"
@@ -91,14 +94,7 @@ export default function FamilyPlan() {
         <p>{t('privacy.body')}</p>
       </section>
 
-      <section className="space-y-2 rounded-2xl bg-white p-4 shadow-sm" data-testid="family-price">
-        <p className="font-bold">{t('price.line')}</p>
-        <p className="inline-block rounded-full bg-slate-200 px-3 py-1 text-sm font-semibold">{t('price.notYet')}</p>
-        <button type="button" disabled data-testid="family-coming-soon" className="min-h-12 w-full cursor-not-allowed rounded-xl bg-slate-300 px-4 font-bold text-slate-700">
-          {t('price.button')}
-        </button>
-        <p className="text-sm text-slate-700">{t('free')}</p>
-      </section>
+      <PriceCard />
 
       {open && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 min-[560px]:items-center" onClick={() => setOpen(null)}>
@@ -134,6 +130,36 @@ export default function FamilyPlan() {
         </div>
       )}
     </div>
+  );
+}
+
+/** Planned price. The button is never a silent no-op: it says why it cannot be bought yet and how to try Premium. */
+function PriceCard() {
+  const t = useTranslations('family');
+  const [shown, setShown] = useState(false);
+  return (
+    <section className="space-y-2 rounded-2xl bg-white p-4 shadow-sm" data-testid="family-price">
+      <p className="font-bold">{t('price.line')}</p>
+      <p className="inline-block rounded-full bg-slate-200 px-3 py-1 text-sm font-semibold">{t('price.notYet')}</p>
+      <button
+        type="button"
+        data-testid="family-coming-soon"
+        aria-expanded={shown}
+        onClick={() => setShown(true)}
+        className="min-h-12 w-full rounded-xl bg-slate-300 px-4 font-bold text-slate-800"
+      >
+        {t('price.button')}
+      </button>
+      {shown && (
+        <div role="status" data-testid="family-coming-soon-info" className="space-y-2 rounded-xl border-2 border-amber-600 bg-amber-50 p-3 text-amber-950">
+          <p>{t('price.why')}</p>
+          <Link href="/settings" className="inline-flex min-h-11 items-center font-semibold text-teal-900 underline underline-offset-4">
+            {t('price.openSettings')}
+          </Link>
+        </div>
+      )}
+      <p className="text-sm text-slate-700">{t('free')}</p>
+    </section>
   );
 }
 

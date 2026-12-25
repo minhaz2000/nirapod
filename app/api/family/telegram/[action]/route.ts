@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
 
 async function route(req: NextRequest, ctx: { params: Promise<{ action: string }> }) {
   const { action } = await ctx.params;
-  return telegramRoute(req, action === 'alert' ? 'unknown' : action);
+  return telegramRoute(req, action === 'alert' || action === 'webhook' ? 'unknown' : action);
 }
 
 export const GET = route;

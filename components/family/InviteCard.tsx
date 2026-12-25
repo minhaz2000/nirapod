@@ -23,6 +23,8 @@ export default function InviteCard({ invite, full, onWords, compact }: Props) {
   const [link, setLink] = useState('');
   const [svg, setSvg] = useState('');
   const [copied, setCopied] = useState(false);
+  /** Copy / share not possible on this browser: the link is shown to copy by hand (never a silent no-op). */
+  const [manual, setManual] = useState(false);
   const [words, setWords] = useState<string[] | null>(null);
   const [wordsError, setWordsError] = useState(false);
 
@@ -70,8 +72,10 @@ export default function InviteCard({ invite, full, onWords, compact }: Props) {
               try {
                 await navigator.clipboard.writeText(link);
                 setCopied(true);
+                setManual(false);
               } catch {
                 setCopied(false);
+                setManual(true);
               }
             }}
             className="min-h-12 rounded-xl border-2 border-teal-800 px-3 font-bold text-teal-900"
@@ -81,14 +85,39 @@ export default function InviteCard({ invite, full, onWords, compact }: Props) {
           <button
             type="button"
             data-testid="invite-share"
-            onClick={() => {
-              if (navigator.share) navigator.share({ url: link, title: t('title') }).catch(() => undefined);
-              else navigator.clipboard?.writeText(link).then(() => setCopied(true), () => undefined);
+            onClick={async () => {
+              if (navigator.share) {
+                try {
+                  return await navigator.share({ url: link, title: t('title') });
+                } catch (e) {
+                  if ((e as Error).name === 'AbortError') return; // the user closed the share sheet
+                }
+              }
+              try {
+                await navigator.clipboard.writeText(link);
+                setCopied(true);
+                setManual(false);
+              } catch {
+                setManual(true);
+              }
             }}
             className="min-h-12 rounded-xl border-2 border-teal-800 px-3 font-bold text-teal-900"
           >
             {t('share')}
           </button>
+        </div>
+      )}
+      {copied && (
+        <p role="status" className="text-green-800" data-testid="invite-copied">
+          {t('copiedHint')}
+        </p>
+      )}
+      {manual && (
+        <div role="status" className="space-y-1 rounded-xl border-2 border-amber-600 bg-amber-50 p-3 text-amber-950" data-testid="invite-manual">
+          <p>{t('manual')}</p>
+          <p className="select-all break-all font-mono text-sm" data-testid="invite-link-text">
+            {link}
+          </p>
         </div>
       )}
       {onWords && (

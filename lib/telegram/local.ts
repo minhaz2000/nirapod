@@ -34,6 +34,8 @@ export async function saveTelegram(s: TelegramSettings): Promise<void> {
 export interface TelegramStatus {
   connected: boolean;
   bot: string | null;
+  /** direct: this server talks to Telegram itself; n8n: through an n8n workflow. */
+  mode?: 'direct' | 'n8n';
 }
 
 export async function telegramStatus(): Promise<TelegramStatus> {
