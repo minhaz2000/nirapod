@@ -5,7 +5,7 @@
  * phones in one browser, with no server. The real relay flow is in family-relay.family.spec.ts.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { onboardDemo, setDemoMode } from './helpers';
+import { loginAs, onboardDemo, setDemoMode } from './helpers';
 
 const IDS = ['checkin', 'voice', 'remote', 'refill', 'emergency', 'plate', 'visit', 'story'];
 const TEXT = {
@@ -23,6 +23,7 @@ for (const locale of ['en', 'bn'] as const) {
     await page.goto(`/${locale}/family`);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(x.title);
     await noHorizontalScroll(page);
+    await loginAs(page, 'parent');
 
     const cards = page.locator('[data-testid^="family-card-"]');
     await expect(cards).toHaveCount(8);
@@ -69,6 +70,9 @@ for (const locale of ['en', 'bn'] as const) {
 test('page: headline, "not connected yet", privacy box, planned price, "Coming soon" explains why, no sign-up form', async ({ page }) => {
   await page.goto('/en/family');
   await expect(page.getByTestId('family-headline')).toHaveText("Stay close to your parents' health, even from far away.");
+  // Demo login first (no password, and the screen says so).
+  await expect(page.getByTestId('role-login-demo-note')).toContainText('Demo login — passwords are not set yet, coming soon');
+  await loginAs(page, 'parent');
   await expect(page.getByTestId('family-hub')).toHaveAttribute('data-connected', 'false');
   await expect(page.getByTestId('family-not-connected')).toContainText('Family sharing is not connected yet.');
   await expect(page.getByTestId('family-emergency-free')).toHaveText('Emergency alerts to family are free for everyone.');
@@ -119,6 +123,7 @@ test('reachable from the home card, the About page and the More tab', async ({ p
 
 test('Telegram alert without n8n: "not connected", SMS only "Coming soon" (both languages)', async ({ page }) => {
   await page.goto('/en/family');
+  await loginAs(page, 'parent');
   await expect(page.getByTestId('telegram-card')).toHaveAttribute('data-connected', 'false');
   await expect(page.getByTestId('telegram-not-connected')).toContainText('Telegram alert not connected');
   await expect(page.getByTestId('telegram-switch')).toHaveCount(0);

@@ -11,6 +11,7 @@ import { sendVoicePlayed } from '@/lib/family/client';
 import { http } from '@/lib/family/local';
 import type { VoiceReminder } from '@/lib/store/db';
 import CheckinButton from './CheckinButton';
+import TelegramRequests from './TelegramRequests';
 
 const big = 'flex min-h-24 w-full items-center justify-center gap-3 rounded-3xl px-4 text-center text-2xl font-bold shadow-md';
 
@@ -21,7 +22,7 @@ type Latest = { kind: 'voice'; at: number; v: VoiceReminder } | { kind: 'text'; 
  * and the latest message from the family. A one-time "Turn on sound" lets voice messages play by themselves while
  * Nirapod is open. Everything else (settings, invite, approvals) is behind "More", for whoever helps set it up.
  */
-export default function SimpleParent({ state, onMore, pending }: { state: FamilyState; onMore: () => void; pending: number }) {
+export default function SimpleParent({ state, save, onMore, pending }: { state: FamilyState; save: (s: FamilyState) => Promise<void>; onMore: () => void; pending: number }) {
   const t = useTranslations('family.simple');
   const format = useFormatter();
   const [sound, setSound] = useState(false);
@@ -62,6 +63,10 @@ export default function SimpleParent({ state, onMore, pending }: { state: Family
       <p className="-mt-2 text-center text-sm font-semibold text-red-900">{t('emergencyFree')}</p>
 
       <CheckinButton />
+
+      <Link href="/diabetes?tab=glucose" data-testid="simple-glucose" className={`${big} min-h-20 border-4 border-sky-800 bg-white text-sky-950`}>
+        <Icon name="drop" size={30} /> {t('glucose')}
+      </Link>
 
       {!sound ? (
         <div className="space-y-1">
@@ -119,6 +124,8 @@ export default function SimpleParent({ state, onMore, pending }: { state: Family
           </>
         )}
       </section>
+
+      <TelegramRequests state={state} save={save} />
 
       {pending > 0 && (
         <button

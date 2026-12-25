@@ -5,7 +5,7 @@
  * No push service, no real ordering, no real call.
  */
 import { devices, expect, test, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
-import { setDemoMode } from './helpers';
+import { setDemoMode, loginAs } from './helpers';
 
 const POLL = { timeout: 25_000 };
 
@@ -96,6 +96,7 @@ test('voice reminder, refill alert and monthly summary between two phones; only 
   await parent.page.getByTestId('onboarding-demo-data').click();
   await expect(parent.page.getByTestId('diabetes-app')).toBeVisible();
   await parent.page.goto('/en/family');
+  await loginAs(parent.page, 'parent');
   await expect(parent.page.getByTestId('family-hub')).toHaveAttribute('data-connected', 'true');
   await parent.page.getByTestId('family-setup-parent').click();
   await expect(parent.page.getByTestId('invite-qr').locator('svg')).toHaveCount(1);

@@ -5,7 +5,7 @@
  */
 import { createHmac } from 'node:crypto';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { onboardDemo } from './helpers';
+import { loginAs, onboardDemo } from './helpers';
 
 const SECRET = 'e2e-only-secret-not-used-anywhere-else'; // same throwaway value as playwright.config.ts
 const N8N = 'http://localhost:3198';
@@ -35,6 +35,7 @@ test('link a family member, then 999 and low sugar go to n8n with only the allow
   await request.post(`${N8N}/reset`);
   await page.setViewportSize({ width: 360, height: 780 });
   await page.goto('/en/family');
+  await loginAs(page, 'parent');
   const card = page.getByTestId('telegram-card');
   await expect(card).toHaveAttribute('data-connected', 'true');
   // Off by default, with the plain-text warning and the exact list of fields.

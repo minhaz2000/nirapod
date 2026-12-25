@@ -9,6 +9,8 @@ import { parseJoinFragment, parsePairDigits, type Invite } from '@/lib/family/cr
 import { formatVnum } from './InviteCard';
 import { http } from '@/lib/family/local';
 import { useFamily } from './useFamily';
+import { saveFamilyLogin } from './RoleLogin';
+import { getSettings } from '@/lib/store/settings';
 
 const input = 'mt-1 min-h-12 w-full rounded-xl border-2 border-slate-400 px-3 text-lg';
 type Failure = 'full' | 'notFound' | 'offline' | 'code' | 'codeNotFound' | 'codeLocked' | 'codeUsed' | 'codeTimeout' | 'name' | null;
@@ -18,7 +20,7 @@ type Failure = 'full' | 'notFound' | 'offline' | 'code' | 'codeNotFound' | 'code
  * finds the parent's phone; the key is agreed by ECDH and checked with a 4-digit number on both phones).
  * The name is sealed with the family key before it is sent; the parent's phone number stays on this phone.
  */
-export default function JoinFamily() {
+export default function JoinFamily({ initialName = '' }: { initialName?: string } = {}) {
   const t = useTranslations('family.join');
   const th = useTranslations('family.hub');
   const router = useRouter();
@@ -29,7 +31,7 @@ export default function JoinFamily() {
   const [digits, setDigits] = useState('');
   const [left, setLeft] = useState(0);
   const [vnum, setVnum] = useState<string | null>(null);
-  const [myName, setMyName] = useState('');
+  const [myName, setMyName] = useState(initialName);
   const [labelChoice, setLabelChoice] = useState<'amma' | 'abba' | 'other'>('amma');
   const [otherLabel, setOtherLabel] = useState('');
   const [phone, setPhone] = useState('');
@@ -100,6 +102,8 @@ export default function JoinFamily() {
     setBusy(true);
     try {
       await save(await joinFamily(http, inv, { myName, parentLabel, parentPhone: phone, ...(v ? { vnum: v } : {}) }));
+      // This phone is now a child's phone: the demo login follows (no password; on this phone only).
+      if ((await getSettings()).familyLogin?.role !== 'child') await saveFamilyLogin(myName, 'child');
       router.push('/family');
     } catch (e) {
       const s = (e as { status?: number }).status;

@@ -3,7 +3,7 @@
  * relay runs in memory (FAMILY_RELAY_MEMORY_FOR_TESTS; see playwright.config.ts). No push service, no real call.
  */
 import { devices, expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { onboardDemo, setDemoMode } from './helpers';
+import { onboardDemo, setDemoMode, loginAs } from './helpers';
 
 const DHAKA = { latitude: 23.7104, longitude: 90.4074 };
 const POLL = { timeout: 25_000 };
@@ -32,6 +32,7 @@ async function noSideScroll(page: Page) {
 async function setupParent(page: Page) {
   await setDemoMode(page); // Premium is a stub: demo mode unlocks the daily check-in
   await page.goto('/en/family');
+  await loginAs(page, 'parent');
   await expect(page.getByTestId('family-hub')).toHaveAttribute('data-connected', 'true');
   await page.getByTestId('family-setup-parent').click();
   await expect(page.getByTestId('family-invite')).toBeVisible();

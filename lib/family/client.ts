@@ -99,6 +99,10 @@ export interface Member {
 
 export interface FamilyState {
   id: 'family';
+  /** Parent: family members who linked their Telegram and ask for alerts there (the parent allows or not). */
+  tgRequests?: TelegramRequest[];
+  /** Member: this phone linked its Telegram and asked the parent's phone (chat id stays on the parent's phone). */
+  tgLinked?: { firstName: string; at: number };
   /** Parent: messages from family members (newest first). Member: messages this phone sent. */
   messages?: ReceivedMessage[];
   sentMessages?: Array<MessagePayload & { sentAt: number }>;
@@ -496,6 +500,28 @@ export async function sendReaction(t: Transport, s: FamilyState, sid: string, em
 export const markPlatesSeen = (s: FamilyState): FamilyState => ({ ...s, plates: (s.plates ?? []).map((p) => ({ ...p, seen: true })) });
 export const markReactionsSeen = (s: FamilyState): FamilyState => ({ ...s, reactions: (s.reactions ?? []).map((r) => ({ ...r, seen: true })) });
 
+// ---------- Telegram from the child's phone ----------
+
+export interface TelegramRequest {
+  from: string;
+  fromName: string;
+  chatId: string;
+  firstName: string;
+  at: number;
+}
+
+/**
+ * Member: after linking their own Telegram (Start on the bot), the chat id goes sealed to the parent's phone, which
+ * keeps the Telegram alert list. Nothing changes there until the parent taps Allow.
+ */
+export async function sendTelegramContact(t: Transport, s: FamilyState, c: { chatId: string; firstName: string }, now = Date.now()): Promise<FamilyState> {
+  if (s.role !== 'member' || !/^-?\d{1,20}$/.test(c.chatId)) throw new Error('bad telegram contact');
+  await sendSealed(t, s, 'tg-contact', { chatId: c.chatId, firstName: clip(c.firstName, 40) }, await parentDeviceId(t, s));
+  return { ...s, tgLinked: { firstName: clip(c.firstName, 40), at: now } };
+}
+
+export const dropTelegramRequest = (s: FamilyState, chatId: string): FamilyState => ({ ...s, tgRequests: (s.tgRequests ?? []).filter((r) => r.chatId !== chatId) });
+
 // ---------- messages (member → parent) ----------
 
 export interface ReceivedMessage extends MessagePayload {
@@ -575,6 +601,13 @@ async function applyItem(s: FamilyState, it: InboxItem, fresh: Fresh, parentId: 
       const p = await openWithAny<{ pid: unknown; result: unknown }>(s.keys, s.familyId, 'proposal-result', it.item);
       if (typeof p.pid !== 'string' || !['accepted', 'declined', 'stale'].includes(p.result as string)) return s;
       return { ...s, sentProposals: (s.sentProposals ?? []).map((x) => (x.p.pid === p.pid ? { ...x, result: p.result as ProposalResult } : x)) };
+    }
+    if (it.type === 'tg-contact') {
+      if (s.role !== 'parent' || !sender) return s;
+      const p = await openWithAny<{ chatId: unknown; firstName: unknown }>(s.keys, s.familyId, 'tg-contact', it.item);
+      if (typeof p.chatId !== 'string' || !/^-?\d{1,20}$/.test(p.chatId)) return s;
+      const r: TelegramRequest = { from: it.from, fromName: sender.name, chatId: p.chatId, firstName: clip(String(p.firstName ?? ''), 40), at: it.at };
+      return { ...s, tgRequests: [r, ...(s.tgRequests ?? []).filter((x) => x.chatId !== r.chatId)].slice(0, 3) };
     }
     if (it.type === 'message') {
       if (s.role !== 'parent' || !sender) return s;

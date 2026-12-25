@@ -51,6 +51,8 @@ export default function DiabetesApp() {
       setDemo(s.demoMode);
       setTrialStart(s.trialStart);
       const id = await activePersonId();
+      // /diabetes?tab=glucose opens the readings tab (the parent's simple Family screen links here).
+      if (new URLSearchParams(window.location.search).get('tab') === 'glucose') setTab('glucose');
       setPersonId(id);
       setProfile((await getDiabetesProfile(id)) ?? null);
     })().catch(() => setProfile(null));

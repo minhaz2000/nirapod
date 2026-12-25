@@ -140,6 +140,13 @@ export interface Settings {
   activePersonId?: string;
   /** Simple mode: larger text and buttons, read-aloud where a voice exists. Set here or (Family Plan) by accepting a proposal. */
   simpleMode?: boolean;
+  /**
+   * Family Plan demo login: a name and a role, on this phone only. NOT authentication (no password yet); it only
+   * chooses which Family screen this phone shows. "Delete all my data" clears it.
+   */
+  familyLogin?: { name: string; role: 'parent' | 'child'; at: number };
+  /** "Log out / change role" was tapped: show the login even on a paired phone. */
+  familyLoggedOut?: boolean;
 }
 
 /** Family Plan: a voice reminder recorded by a family member, kept on the parent's phone only. */

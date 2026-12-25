@@ -4,7 +4,7 @@
  * service-worker side). Opening that deep link plays the voice right away. Two phones, relay in memory, no real push.
  */
 import { devices, expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { setDemoMode } from './helpers';
+import { setDemoMode, loginAs } from './helpers';
 
 let contexts: BrowserContext[] = [];
 test.afterEach(async () => {
@@ -22,6 +22,7 @@ async function phone(browser: Browser, baseURL: string) {
 
 export async function pairPhones(parent: Page, child: Page) {
   await parent.goto('/en/family');
+  await loginAs(parent, 'parent');
   await parent.getByTestId('family-setup-parent').click();
   await expect(parent.getByTestId('family-invite')).toHaveAttribute('data-link', /\/en\/family\/join#/);
   const link = await parent.getByTestId('family-invite').getAttribute('data-link');

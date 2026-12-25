@@ -3,7 +3,7 @@
  * (from the ECDH public keys) and the parent still approves. 5 wrong codes lock that phone. Relay in memory.
  */
 import { devices, expect, test, type Browser, type BrowserContext } from '@playwright/test';
-import { setDemoMode } from './helpers';
+import { setDemoMode, loginAs } from './helpers';
 
 let contexts: BrowserContext[] = [];
 test.afterEach(async () => {
@@ -25,6 +25,7 @@ test('6-digit code: the same verification number on both phones, then the parent
   const parent = await phone(browser, baseURL!, '10.66.0.1');
   const child = await phone(browser, baseURL!, '10.66.0.2');
   await parent.goto('/bn/family');
+  await loginAs(parent, 'parent');
   await parent.getByTestId('family-setup-parent').click();
   await parent.getByTestId('invite-code-show').click();
   const code = await parent.getByTestId('invite-code').getAttribute('data-code');
@@ -60,6 +61,7 @@ test('6-digit code: 5 wrong codes lock this phone, even for the right code', asy
   const parent = await phone(browser, baseURL!, '10.66.1.1');
   const thief = await phone(browser, baseURL!, '10.66.1.2');
   await parent.goto('/en/family');
+  await loginAs(parent, 'parent');
   await parent.getByTestId('family-setup-parent').click();
   await parent.getByTestId('invite-code-show').click();
   const code = (await parent.getByTestId('invite-code').getAttribute('data-code'))!;

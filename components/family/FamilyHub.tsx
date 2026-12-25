@@ -121,7 +121,7 @@ const primary = 'min-h-12 w-full rounded-xl bg-teal-800 px-4 font-bold text-whit
 const secondary = 'min-h-12 rounded-xl border-2 border-teal-800 px-4 font-bold text-teal-900 disabled:opacity-60';
 
 /** The real Family Plan on this phone (parent or child), plus the two-phone demo when demo mode is on. */
-export default function FamilyHub() {
+export default function FamilyHub({ role }: { role?: 'parent' | 'child' } = {}) {
   const t = useTranslations('family.hub');
   const { ready, state, connected, vapidPublicKey, demoMode, save } = useFamily();
   const [busy, setBusy] = useState(false);
@@ -189,10 +189,14 @@ export default function FamilyHub() {
               {t('parentButton')}
             </button>
             <p className="text-sm text-slate-700">{t('parentHint')}</p>
-            <Link href="/family/join" data-testid="family-join-link" className={`${secondary} flex items-center justify-center text-center`}>
-              {t('childButton')}
-            </Link>
-            <p className="text-sm text-slate-700">{t('childHint')}</p>
+            {role !== 'parent' && (
+              <>
+                <Link href="/family/join" data-testid="family-join-link" className={`${secondary} flex items-center justify-center text-center`}>
+                  {t('childButton')}
+                </Link>
+                <p className="text-sm text-slate-700">{t('childHint')}</p>
+              </>
+            )}
             {error && <p className="text-red-800">{t('failed')}</p>}
           </div>
         )}

@@ -3,7 +3,7 @@
  * Validates input, applies rate limits and maps errors to HTTP status codes. Never logs anything.
  */
 import { RELAY_RATE_LIMITS, RELAY_SIZE_LIMITS } from '@/config/family';
-import { Pair6, RelayError, type FamilyRelay, type PushSub } from './relay';
+import { RelayError, type FamilyRelay, type PushSub } from './relay';
 
 export interface RelayRequest {
   method: 'GET' | 'POST';

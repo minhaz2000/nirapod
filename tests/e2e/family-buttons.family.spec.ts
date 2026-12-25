@@ -4,7 +4,7 @@
  * locked — waiting for approval, Premium (demo mode unlocks it), no member yet — and what to do.
  */
 import { devices, expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { setDemoMode } from './helpers';
+import { setDemoMode, loginAs } from './helpers';
 
 const LIVE = ['checkin', 'voice', 'remote', 'refill', 'emergency', 'plate', 'story'] as const;
 
@@ -25,6 +25,7 @@ async function phone(browser: Browser, baseURL: string, demo: boolean) {
 /** Parent sets up a family and shows the 6-digit code; the child joins with it. */
 async function pair(parent: Page, child: Page) {
   await parent.goto('/en/family');
+  await loginAs(parent, 'parent');
   await parent.getByTestId('family-setup-parent').click();
   await parent.getByTestId('invite-code-show').click();
   const digits = (await parent.getByTestId('invite-code-digits').innerText()).trim();
@@ -108,6 +109,7 @@ test('demo mode ON: every feature opens on both phones; parent-only places link 
 test('parent with no member yet is told to share the invite; copy without clipboard shows the link to copy by hand', async ({ browser, baseURL }) => {
   const parent = await phone(browser, baseURL!, true);
   await parent.goto('/en/family');
+  await loginAs(parent, 'parent');
   await parent.getByTestId('family-setup-parent').click();
   await expect(await tapCard(parent, 'voice')).toHaveAttribute('data-reason', 'needMember');
   await parent.evaluate(() => {
@@ -124,6 +126,7 @@ test('parent with no member yet is told to share the invite; copy without clipbo
 test('a phone with no family yet is told how to set one up (Bangla)', async ({ browser, baseURL }) => {
   const p = await phone(browser, baseURL!, false);
   await p.goto('/bn/family');
+  await loginAs(p, 'parent');
   await p.getByTestId('family-card-voice').click();
   const n = p.getByTestId('family-feature-notice');
   await expect(n).toHaveAttribute('data-reason', 'noFamily');

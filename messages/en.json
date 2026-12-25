@@ -1444,6 +1444,26 @@
         "rate_limited": "Last alert ({time}): not sent — the same alert was already sent in the last 10 minutes.",
         "not_connected": "Last alert ({time}): not sent — Telegram not connected on the server.",
         "offline": "Last alert ({time}): not sent — no internet."
+      },
+      "child": {
+        "title": "Alerts on my Telegram",
+        "body": "Get {parent}’s emergency alerts (999 tap, low sugar, danger sign, missed check-in) on your own Telegram too.",
+        "privacy": "Telegram messages are plain text (not end-to-end encrypted by Nirapod): only the kind of alert, the name, the time and a map link if your parent allows location.",
+        "notConnected": "Telegram is not connected on this server.",
+        "button": "Get alerts on my Telegram",
+        "again": "Link my Telegram again",
+        "open": "Open Telegram and press Start",
+        "qr": "QR code to open the Nirapod bot",
+        "waiting": "Waiting for you to press Start…",
+        "linked": "Your Telegram is linked. {parent}’s phone was asked — alerts start once {parent} taps Allow there.",
+        "failed": "Could not make a link. Please try again.",
+        "expired": "The link expired. Please try again."
+      },
+      "requests": {
+        "title": "Telegram alerts asked by your family",
+        "ask": "{name} wants your emergency alerts on their Telegram ({tg}).",
+        "allow": "Allow",
+        "no": "No"
       }
     },
     "remote": {
@@ -1593,7 +1613,26 @@
       "playFailed": "This phone did not play it. Turn the volume up and tap Play again.",
       "pending": "{n, plural, one {# thing needs your OK} other {# things need your OK}} — open",
       "more": "More (settings, invite, for the family member who helps)",
-      "less": "Back to the simple screen"
+      "less": "Back to the simple screen",
+      "glucose": "Enter sugar / my readings"
+    },
+    "login": {
+      "title": "Who is using this phone?",
+      "demoNote": "Demo login — passwords are not set yet, coming soon. This is not a secure sign-in: it only chooses which Family screen this phone shows.",
+      "name": "Your name",
+      "who": "Choose your role",
+      "parent": "Amma / Abba",
+      "child": "Child",
+      "needName": "Please type your name first.",
+      "local": "Saved on this phone only. No account is made on any server. \"Delete all my data\" in Settings removes it.",
+      "as": "{name} · {role}",
+      "switch": "Log out / change role",
+      "mismatch": "This phone is already paired as {paired}. To use it as {role}, first leave the family on this phone, or change the role back.",
+      "pairedParent": "the parent’s phone",
+      "pairedChild": "a child’s phone",
+      "childStart": "Pair with your parent: type the 6-digit code shown on their phone (or open the link / scan the QR code they share).",
+      "emergency": "Emergency help",
+      "needRole": "Choose your name and role above first (Amma / Abba or Child)."
     }
   },
   "assistant": {

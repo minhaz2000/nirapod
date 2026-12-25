@@ -4,7 +4,7 @@
  * simulated here with the secret-token header. No real Telegram message, no real 999 call.
  */
 import { expect, test, type APIRequestContext } from '@playwright/test';
-import { onboardDemo } from './helpers';
+import { loginAs, onboardDemo } from './helpers';
 
 const WEBHOOK_SECRET = 'e2e-only-webhook-secret-not-real'; // same throwaway value as playwright.config.ts
 const TG = 'http://localhost:3197';
@@ -22,11 +22,14 @@ async function sent(request: APIRequestContext) {
 }
 
 test.use({ permissions: ['geolocation'], geolocation: DHAKA });
+// One mock Telegram server is shared (each test resets it): run these one after another.
+test.describe.configure({ mode: 'serial' });
 
 test('direct mode: /start via the webhook links, then 999 and low sugar are sent with sendMessage (allowed fields only)', async ({ page, request }) => {
   test.setTimeout(120_000);
   await request.post(`${TG}/reset`);
   await page.goto('/en/family');
+  await loginAs(page, 'parent');
   const card = page.getByTestId('telegram-card');
   await expect(card).toHaveAttribute('data-connected', 'true');
   await expect(card.getByTestId('telegram-warning')).toContainText("passes through Nirapod's server and Telegram");
@@ -95,6 +98,7 @@ test('direct mode: "Send test message" shows what Telegram answered per chat and
   test.setTimeout(90_000);
   await request.post(`${TG}/reset`);
   await page.goto('/en/family');
+  await loginAs(page, 'parent');
   const card = page.getByTestId('telegram-card');
   await card.getByTestId('telegram-switch').check();
   await card.getByTestId('telegram-name').fill('Amma');

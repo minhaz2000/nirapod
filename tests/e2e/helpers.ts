@@ -58,3 +58,12 @@ export async function seedIndexedDb(page: Page, store: string, rows: unknown[]) 
     { store, rows },
   );
 }
+
+/** Family Plan demo login (no password): type a name and pick the role on the Family page. */
+export async function loginAs(page: Page, role: 'parent' | 'child', name = role === 'parent' ? 'Amma' : 'Rafi') {
+  const login = page.getByTestId('role-login');
+  await expect(login).toBeVisible();
+  await login.getByTestId('role-name').fill(name);
+  await login.getByTestId(`role-${role}`).click();
+  await expect(page.getByTestId('role-bar')).toHaveAttribute('data-role', role);
+}

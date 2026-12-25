@@ -13,6 +13,12 @@ import { useFamily } from './useFamily';
 import { joinRequests } from '@/lib/family/client';
 import { http } from '@/lib/family/local';
 import { FAMILY_POLL_MS } from '@/config/family';
+import { leaveAndForget } from '@/lib/family/local';
+import Notice from '@/components/Notice';
+import FamilyDemo from './FamilyDemo';
+import JoinFamily from './JoinFamily';
+import ChildTelegramCard from './ChildTelegramCard';
+import RoleLogin, { RoleBar, clearFamilyLogin, useFamilyLogin } from './RoleLogin';
 
 const BADGE = {
   live: 'bg-green-100 text-green-950 border-green-700',
@@ -25,14 +31,26 @@ export default function FamilyPlan() {
   const t = useTranslations('family');
   const [open, setOpen] = useState<FamilyFeatureId | null>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
-  const { ready, state, connected } = useFamily();
+  const { ready, state, connected, demoMode, save } = useFamily();
+  const { loaded, login, loggedOut } = useFamilyLogin();
+  // Which screen this phone shows: the demo login's role, or (no login yet) the role it is paired as.
+  // (A removed phone still counts: it shows "you were removed" in its own role's view.)
+  const paired = ready && state ? (state.role === 'parent' ? 'parent' : 'child') : null;
+  const role = login?.role ?? (loggedOut ? null : paired);
+  const mismatch = !!login && !!paired && login.role !== paired;
   // The parent's phone with a family: one simple screen; the rest only after "More".
   const simple = ready && connected && !!state && !state.removed && state.role === 'parent' && Object.keys(state.members ?? {}).length > 0;
   const [more, setMore] = useState(false);
   const [requests, setRequests] = useState(0);
 
+  const [needRole, setNeedRole] = useState(false);
   useEffect(() => {
-    const onFeature = () => setMore(true);
+    const onFeature = () => {
+      setMore(true);
+      // No role chosen yet: a feature card says so (and shows the login) instead of doing nothing.
+      setNeedRole(true);
+      document.querySelector('[data-testid="role-login"]')?.scrollIntoView({ block: 'start' });
+    };
     window.addEventListener(FAMILY_FEATURE_EVENT, onFeature);
     return () => window.removeEventListener(FAMILY_FEATURE_EVENT, onFeature);
   }, []);
@@ -69,11 +87,60 @@ export default function FamilyPlan() {
     };
   }, [open]);
 
+  if (!loaded || !ready) return <p data-testid="family-plan-loading">{t('hub.loading')}</p>;
+  if (mismatch && role) {
+    return (
+      <div className="space-y-5" data-testid="family-plan" data-role={role}>
+        <RoleBar login={login} role={role} />
+        <div data-testid="role-mismatch">
+          <Notice tone="warning">{t('login.mismatch', { paired: t(paired === 'parent' ? 'login.pairedParent' : 'login.pairedChild'), role: t(`login.${role}`) })}</Notice>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" data-testid="role-mismatch-back" onClick={() => void clearFamilyLogin()} className="min-h-12 rounded-xl border-2 border-teal-800 px-3 font-bold text-teal-900">
+            {t('login.switch')}
+          </button>
+          <button type="button" data-testid="role-mismatch-leave" onClick={() => void leaveAndForget()} className="min-h-12 rounded-xl border-2 border-red-700 px-3 font-bold text-red-800">
+            {t('hub.leave.member')}
+          </button>
+        </div>
+      </div>
+    );
+  }
+  if (role === 'child' && !paired) {
+    return (
+      <div className="space-y-5" data-testid="family-plan" data-role="child">
+        <RoleBar login={login} role="child" />
+        <Link href="/emergency" data-testid="child-emergency" className="flex min-h-16 items-center justify-center gap-2 rounded-2xl bg-red-700 px-4 text-xl font-bold text-white">
+          <Icon name="alert" size={26} /> {t('login.emergency')}
+        </Link>
+        <p className="font-semibold">{t('login.childStart')}</p>
+        <JoinFamily initialName={login?.name ?? ''} />
+        {demoMode && <FamilyDemo />}
+      </div>
+    );
+  }
+
   return (
-    <div className="space-y-5" data-testid="family-plan" data-simple={String(simple)}>
+    <div className="space-y-5" data-testid="family-plan" data-simple={String(simple)} data-role={role ?? 'none'}>
+      {!role && (
+        <>
+          <RoleLogin />
+          {needRole && (
+            <p role="status" className="font-semibold text-amber-900" data-testid="role-needed">
+              {t('login.needRole')}
+            </p>
+          )}
+        </>
+      )}
+      {role && <RoleBar login={login} role={role} />}
+      {role === 'child' && (
+        <Link href="/emergency" data-testid="child-emergency" className="flex min-h-16 items-center justify-center gap-2 rounded-2xl bg-red-700 px-4 text-xl font-bold text-white">
+          <Icon name="alert" size={26} /> {t('login.emergency')}
+        </Link>
+      )}
       {simple && state && (
         <>
-          <SimpleParent state={state} pending={pending} onMore={() => setMore(true)} />
+          <SimpleParent state={state} save={save} pending={pending} onMore={() => setMore(true)} />
           <button
             type="button"
             data-testid="parent-more-toggle"
@@ -97,8 +164,15 @@ export default function FamilyPlan() {
           <p className="text-teal-50">{t('intro')}</p>
         </section>
 
-        <FamilyHub />
-        <TelegramAlertCard />
+        {role ? (
+          <>
+            <FamilyHub role={role} />
+            {role === 'child' && state?.status === 'approved' && <ChildTelegramCard state={state} save={save} />}
+          </>
+        ) : (
+          demoMode && <FamilyDemo />
+        )}
+        {role === 'parent' && <TelegramAlertCard />}
 
         <section className="space-y-3">
           <h2 className="text-lg font-bold">{t('featuresTitle')}</h2>

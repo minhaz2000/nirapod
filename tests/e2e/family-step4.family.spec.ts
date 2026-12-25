@@ -4,7 +4,7 @@
  * and plate sharing with an emoji reaction. Food photos only — the skin page has no share button.
  */
 import { devices, expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { setDemoMode } from './helpers';
+import { setDemoMode, loginAs } from './helpers';
 
 const POLL = { timeout: 25_000 };
 
@@ -107,6 +107,7 @@ test('two phones: proposal accepted on the parent phone, simple mode, plate with
   await parent.page.getByTestId('onboarding-demo-data').click();
   await expect(parent.page.getByTestId('diabetes-app')).toBeVisible();
   await parent.page.goto('/en/family');
+  await loginAs(parent.page, 'parent');
   await parent.page.getByTestId('family-setup-parent').click();
   await expect(parent.page.getByTestId('invite-qr').locator('svg')).toHaveCount(1);
   const link = (await parent.page.getByTestId('family-invite').getAttribute('data-link'))!;
