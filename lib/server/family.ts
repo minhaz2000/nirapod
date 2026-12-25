@@ -1,6 +1,7 @@
 import 'server-only';
 import { Redis } from '@upstash/redis';
 import * as webpush from 'web-push';
+import type { WakeInfo } from '@/lib/family/handler';
 import { FamilyRelay, MemoryStore, type PushSub, type RelayStore } from '@/lib/family/relay';
 
 /**
@@ -112,13 +113,16 @@ export function getRelay(): FamilyRelay | null {
 export const familyConnected = () => getRelay() !== null;
 
 /**
- * Wakes devices with a push that says only "new item" (and whether it is urgent). Never contains the content.
- * Failures are ignored: the phone also checks the relay whenever the app is open.
+ * Wakes devices with a push that says only "new item": whether it is urgent, the item's random relay id and its
+ * kind (voice, message, alert …) so the tap can open it. Never the content (that stays sealed with the family key).
+ * Web Push payloads are encrypted to the receiving browser. Failures are ignored: the phone also checks the relay
+ * whenever the app is open.
  */
-export async function wake(subs: PushSub[], urgent: boolean): Promise<void> {
+export async function wake(subs: PushSub[], info: WakeInfo): Promise<void> {
   const v = vapidEnv();
   if (!v || !subs.length) return;
   webpush.setVapidDetails(v.subject, v.publicKey, v.privateKey);
-  const payload = JSON.stringify({ t: 'new', urgent });
+  const urgent = info.urgent;
+  const payload = JSON.stringify({ t: 'new', urgent, ...(info.id ? { id: info.id } : {}), ...(info.kind ? { k: info.kind } : {}) });
   await Promise.allSettled(subs.map((s) => webpush.sendNotification(s, payload, { TTL: 24 * 3600, urgency: urgent ? 'high' : 'normal' })));
 }

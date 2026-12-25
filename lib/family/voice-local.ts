@@ -92,12 +92,24 @@ export async function storeVoices(received: readonly ReceivedVoice[], removals: 
         audio: b64ToBlob(v.audio, v.mime),
         receivedAt: v.receivedAt,
         active: true,
+        ...(v.mode ? { mode: v.mode } : {}),
+        ...(v.playAt ? { playAt: v.playAt } : {}),
+        ...(v.itemId ? { itemId: v.itemId } : {}),
       });
     }
     const all = (await db.voices.toArray()).sort((a, b) => b.receivedAt - a.receivedAt);
     if (all.length > VOICE_MAX_REMINDERS) await db.voices.bulkDelete(all.slice(VOICE_MAX_REMINDERS).map((v) => v.id));
   });
   changed();
+}
+
+export async function markVoicePlayed(id: string, at = Date.now()) {
+  await getDb().voices.update(id, { playedAt: at });
+  changed();
+}
+
+export async function voiceByItem(itemId: string): Promise<VoiceReminder | undefined> {
+  return (await listVoices()).find((v) => v.itemId === itemId);
 }
 
 export async function setVoiceActive(id: string, active: boolean) {
@@ -150,7 +162,7 @@ export async function playBeep(): Promise<boolean> {
 export type PlayResult = 'voice' | 'beep' | 'none';
 
 /** Plays the clip; if the phone refuses (format, autoplay, broken file), plays the normal reminder sound instead. */
-export async function playVoice(blob: Blob | null | undefined): Promise<PlayResult> {
+export async function playVoice(blob: Blob | null | undefined, opts: { beep?: boolean } = {}): Promise<PlayResult> {
   if (blob && blob.size) {
     const url = URL.createObjectURL(blob);
     try {
@@ -162,5 +174,6 @@ export async function playVoice(blob: Blob | null | undefined): Promise<PlayResu
       URL.revokeObjectURL(url);
     }
   }
+  if (opts.beep === false) return 'none';
   return (await playBeep()) ? 'beep' : 'none';
 }

@@ -34,8 +34,20 @@ export function isAllowedVoiceMime(mime: unknown): mime is string {
 export const VOICE_KINDS = ['medicine', 'glucose', 'meal', 'walk', 'general'] as const;
 export type VoiceKind = (typeof VOICE_KINDS)[number];
 
+/**
+ * How a voice message plays on the parent's phone: 'daily' at `time` every day (a voice reminder), 'now' as soon
+ * as it arrives, or 'once' at `playAt`. Older senders omit it (= 'daily').
+ */
+export const VOICE_MODES = ['daily', 'now', 'once'] as const;
+export type VoiceMode = (typeof VOICE_MODES)[number];
+/** A scheduled message may be at most this far ahead. */
+export const VOICE_MAX_AHEAD_MS = 7 * 86_400_000;
+
 /** Sent inside the sealed 'voice' item. `audio` is base64url. */
 export interface VoicePayload {
+  mode?: VoiceMode;
+  /** 'once': when to play (ms since epoch). */
+  playAt?: number;
   /** Reminder id chosen by the sender (to replace or remove it later). */
   rid: string;
   time: string;
@@ -58,7 +70,20 @@ export function checkVoicePayload(p: unknown): VoicePayload | null {
   const seconds = Number(v.seconds);
   if (!Number.isFinite(seconds) || seconds <= 0 || seconds > VOICE_MAX_SECONDS + 1) return null;
   if (typeof v.audio !== 'string' || !/^[A-Za-z0-9_-]+$/.test(v.audio)) return null;
-  return { rid: v.rid, time: v.time, kind: v.kind as VoiceKind, mime: v.mime, seconds: Math.round(seconds * 10) / 10, audio: v.audio };
+  const mode = v.mode === undefined ? 'daily' : v.mode;
+  if (typeof mode !== 'string' || !(VOICE_MODES as readonly string[]).includes(mode)) return null;
+  const playAt = Number(v.playAt);
+  if (mode === 'once' && (!Number.isFinite(playAt) || playAt <= 0)) return null;
+  return {
+    rid: v.rid,
+    time: v.time,
+    kind: v.kind as VoiceKind,
+    mime: v.mime,
+    seconds: Math.round(seconds * 10) / 10,
+    audio: v.audio,
+    ...(mode !== 'daily' ? { mode: mode as VoiceMode } : {}),
+    ...(mode === 'once' ? { playAt: Math.round(playAt) } : {}),
+  };
 }
 
 export interface VoiceSchedule {
@@ -74,11 +99,18 @@ function at(dayMs: number, hhmm: string): number {
   return d.getTime();
 }
 
+/** One-off messages ('now' or 'once') that should play now: not played yet and their time has come. */
+export function dueVoiceMessages<T extends VoiceSchedule & { mode?: VoiceMode; playAt?: number; playedAt?: number }>(now: number, list: readonly T[]): T[] {
+  return list
+    .filter((r) => r.active && !r.playedAt && (r.mode === 'now' || (r.mode === 'once' && (r.playAt ?? Infinity) <= now)))
+    .sort((a, b) => (a.playAt ?? 0) - (b.playAt ?? 0));
+}
+
 /** Voice reminders whose daily time falls in (since, now], with the time they were due. */
-export function dueVoiceReminders<T extends VoiceSchedule>(since: number, now: number, list: readonly T[]): Array<{ reminder: T; at: number }> {
+export function dueVoiceReminders<T extends VoiceSchedule & { mode?: VoiceMode }>(since: number, now: number, list: readonly T[]): Array<{ reminder: T; at: number }> {
   const out: Array<{ reminder: T; at: number }> = [];
   for (const r of list) {
-    if (!r.active || !parseHHMM(r.time)) continue;
+    if (!r.active || !parseHHMM(r.time) || (r.mode && r.mode !== 'daily')) continue;
     for (const day of [now - 86_400_000, now]) {
       const t = at(day, r.time);
       if (t > since && t <= now) out.push({ reminder: r, at: t });

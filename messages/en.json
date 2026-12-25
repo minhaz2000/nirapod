@@ -1237,7 +1237,10 @@
       "pushTitle": "Nirapod — family",
       "pushBody": "New family update. Open Nirapod to see it.",
       "pushUrgentTitle": "Nirapod — urgent family alert",
-      "pushUrgentBody": "Your parent may need help. Open Nirapod now."
+      "pushUrgentBody": "Your parent may need help. Open Nirapod now.",
+      "pushVoiceBody": "A voice message from your family. Tap to listen.",
+      "pushMessageBody": "A message from your family. Tap to read.",
+      "pushOpen": "Open"
     },
     "banner": {
       "newDevice": "A phone wants to join your family. Open Family Plan to approve or reject it.",
@@ -1315,7 +1318,10 @@
       "delete": "Delete",
       "due": "Voice reminder from {name}: {kind}",
       "playedBeep": "The voice could not play here, so the normal reminder sound played.",
-      "tapToPlay": "Tap Play to hear it."
+      "tapToPlay": "Tap Play to hear it.",
+      "messageFrom": "Voice message from {name}",
+      "playing": "Playing…",
+      "scheduledArrived": "{name} sent a voice message. It will play at {time} if Nirapod is open then."
     },
     "refill": {
       "parentTitle": "Medicine refill",

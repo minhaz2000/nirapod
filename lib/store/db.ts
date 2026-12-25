@@ -157,6 +157,13 @@ export interface VoiceReminder {
   audio: Blob;
   receivedAt: number;
   active: boolean;
+  /** 'now' / 'once' messages (missing = a daily reminder); 'once' plays at playAt. */
+  mode?: import('@/lib/family/voice').VoiceMode;
+  playAt?: number;
+  /** When it was played on this phone (one-off messages play once). */
+  playedAt?: number;
+  /** Random relay item id it arrived in (a notification tap opens it). */
+  itemId?: string;
 }
 
 /** Telegram alert (opt-in, plain text through n8n and Telegram) — settings and linked chats, on this phone only. */

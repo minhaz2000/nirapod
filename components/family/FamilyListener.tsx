@@ -1,18 +1,20 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useFormatter, useLocale, useTranslations } from 'next-intl';
 import { usePathname } from 'next/navigation';
 import { Link } from '@/i18n/navigation';
 import Icon from '@/components/Icon';
 import { FAMILY_POLL_MS } from '@/config/family';
 import { notify } from '@/lib/care/notify';
 import { checkinStatus } from '@/lib/family/checkin';
-import { joinRequests, markAlertsSeen, markPlatesSeen, markReactionsSeen, markRefillsSeen, poll, type FamilyState } from '@/lib/family/client';
+import { joinRequests, markAlertsSeen, markPlatesSeen, markReactionsSeen, markRefillsSeen, poll, sendVoicePlayed, type FamilyState } from '@/lib/family/client';
 import { http, loadFamily, saveFamily } from '@/lib/family/local';
 import { checkRefills, syncMeds } from '@/lib/family/parent-local';
-import { dueVoiceReminders } from '@/lib/family/voice';
-import { listVoices, playVoice, storeVoices, type PlayResult } from '@/lib/family/voice-local';
+import { soundEnabled, unlockOnFirstTouch } from '@/lib/family/sound';
+import { dueVoiceMessages, dueVoiceReminders } from '@/lib/family/voice';
+import { listVoices, markVoicePlayed, playVoice, storeVoices, voiceByItem, type PlayResult } from '@/lib/family/voice-local';
+import { familyTexts } from './FamilyNotifications';
 import { familyPremiumActive } from '@/lib/premium/family';
 import { getSettings } from '@/lib/store/settings';
 import type { VoiceReminder } from '@/lib/store/db';
@@ -41,14 +43,28 @@ interface Extra {
 export default function FamilyListener() {
   const t = useTranslations('family.banner');
   const tf = useTranslations('family');
+  const tn = useTranslations('family.notify');
+  const locale = useLocale();
   const { ready, state, connected, demoMode } = useFamily();
   const pathname = usePathname();
   const [requests, setRequests] = useState(0);
   const [now, setNow] = useState(() => new Date());
   const [extras, setExtras] = useState<Extra[]>([]);
   const busy = useRef(false);
+  const tried = useRef(new Set<string>());
+  const format = useFormatter();
 
-  const addExtra = useCallback((e: Extra) => setExtras((x) => (x.some((y) => y.key === e.key) ? x : [...x, e].slice(-3))), []);
+  const addExtra = useCallback((e: Extra) => setExtras((x) => (x.some((y) => y.key === e.key) ? x.map((y) => (y.key === e.key ? e : y)) : [...x, e].slice(-3))), []);
+
+  /** Plays a one-off voice message; once it really played, marks it and tells the sender ("played"). */
+  const playMessage = useCallback(async (v: VoiceReminder, s: FamilyState): Promise<PlayResult> => {
+    const played = await playVoice(v.audio, { beep: false });
+    if (played === 'voice') {
+      await markVoicePlayed(v.id);
+      await sendVoicePlayed(http, s, v.from, v.id).catch(() => undefined);
+    }
+    return played;
+  }, []);
 
   const tick = useCallback(async () => {
     if (busy.current) return;
@@ -63,6 +79,25 @@ export default function FamilyListener() {
         if (r.removed) return void (await saveFamily({ ...r.state, removed: true }));
         await storeVoices(r.voices, r.voiceRemovals);
         let next = r.state;
+        // A message scheduled for later: say when it will play (only while the app is open — said honestly).
+        for (const v of r.voices) {
+          if (v.mode === 'once' && v.playAt && v.playAt > Date.now()) {
+            const when = format.dateTime(new Date(v.playAt), { hour: 'numeric', minute: '2-digit', weekday: 'short' });
+            const text = tf('voice.scheduledArrived', { name: v.fromName, time: when });
+            await notify('Nirapod', text, `voice-sched-${v.rid}`);
+            addExtra({ key: `voice-sched-${v.rid}`, text, testId: 'banner-voice-scheduled' });
+          }
+        }
+        // One-off voice messages due now: play by themselves when sound is on, else a big Play button.
+        for (const v of dueVoiceMessages(Date.now(), await listVoices())) {
+          const key = `voice-msg-${v.id}`;
+          if (tried.current.has(key)) continue;
+          tried.current.add(key);
+          const played = soundEnabled() ? await playMessage(v, next) : 'none';
+          const text = tf('voice.messageFrom', { name: v.fromName });
+          if (played !== 'voice') await notify('Nirapod', text, key);
+          addExtra({ key, text, testId: 'banner-voice-message', voice: v, played });
+        }
         // Remote setup (Premium): keep the family's copy of the saved-medicine list up to date.
         if (premium) next = await syncMeds(http, next).catch(() => next);
         if (next !== s) await saveFamily(next);
@@ -103,15 +138,51 @@ export default function FamilyListener() {
       busy.current = false;
       setNow(new Date());
     }
-  }, [tf, addExtra]);
+  }, [tf, addExtra, format, playMessage]);
+
+  /** A notification tap (deep link ?item=… or a message from the service worker): open that item, play a voice. */
+  const openItem = useCallback(
+    async (id: string) => {
+      await tick();
+      const s = await loadFamily();
+      if (!s || s.role !== 'parent') return;
+      const v = id ? await voiceByItem(id) : undefined;
+      if (!v) return;
+      const key = `voice-msg-${v.id}`;
+      tried.current.add(key);
+      // The tap on the notification is the user's go-ahead: try to play right away, whatever the sound setting.
+      const played = await playMessage(v, s);
+      addExtra({ key, text: tf('voice.messageFrom', { name: v.fromName }), testId: 'banner-voice-message', voice: v, played });
+    },
+    [tick, playMessage, addExtra, tf],
+  );
 
   const active = ready && connected && !!state && !state.removed;
+
+  useEffect(() => {
+    // Notification wording for the service worker, in this phone's language (the push carries no text).
+    navigator.serviceWorker?.getRegistration().then((reg) => reg?.active?.postMessage(familyTexts(tn, locale)), () => undefined);
+    return unlockOnFirstTouch();
+  }, [tn, locale]);
+
+  useEffect(() => {
+    if (!active) return;
+    const id = new URLSearchParams(window.location.search).get('item');
+    if (!id) return;
+    history.replaceState(history.state, '', window.location.pathname);
+    const t = setTimeout(() => void openItem(id), 0);
+    return () => clearTimeout(t);
+  }, [active, pathname, openItem]);
   useEffect(() => {
     if (!active) return;
     const first = setTimeout(tick, 0);
     const id = setInterval(() => document.visibilityState === 'visible' && tick(), FAMILY_POLL_MS);
     const onVisible = () => document.visibilityState === 'visible' && tick();
-    const onSw = (e: MessageEvent) => (e.data as { type?: string })?.type === 'family-new' && tick();
+    const onSw = (e: MessageEvent) => {
+      const d = e.data as { type?: string; id?: string };
+      if (d?.type === 'family-new') void tick();
+      if (d?.type === 'family-open') void openItem(typeof d.id === 'string' ? d.id : '');
+    };
     document.addEventListener('visibilitychange', onVisible);
     navigator.serviceWorker?.addEventListener('message', onSw);
     return () => {
@@ -120,7 +191,7 @@ export default function FamilyListener() {
       document.removeEventListener('visibilitychange', onVisible);
       navigator.serviceWorker?.removeEventListener('message', onSw);
     };
-  }, [active, tick]);
+  }, [active, tick, openItem]);
 
   if (!active || !state) return null;
   const onFamilyPage = /\/family(\/|$)/.test(pathname);
@@ -207,15 +278,22 @@ export default function FamilyListener() {
   }
   for (const e of extras) {
     banners.push(
-      <Banner key={e.key} text={e.text} testId={e.testId} link={!e.voice} onDismiss={() => setExtras((x) => x.filter((y) => y.key !== e.key))}>
+      <Banner key={e.key} text={e.text} testId={e.testId} played={e.played} link={!e.voice} onDismiss={() => setExtras((x) => x.filter((y) => y.key !== e.key))}>
         {e.voice && (
           <>
+            {e.played === 'voice' && (
+              <p className="w-full text-sm font-semibold" data-testid="banner-voice-playing">
+                {tf('voice.playing')}
+              </p>
+            )}
             {e.played !== 'voice' && <p className="w-full text-sm">{e.played === 'beep' ? tf('voice.playedBeep') : tf('voice.tapToPlay')}</p>}
             <button
               type="button"
               data-testid="banner-voice-play"
               onClick={async () => {
-                const played = await playVoice(e.voice!.audio);
+                const v = e.voice!;
+                const s = await loadFamily();
+                const played = v.mode && v.mode !== 'daily' && s ? await playMessage(v, s) : await playVoice(v.audio);
                 setExtras((x) => x.map((y) => (y.key === e.key ? { ...y, played } : y)));
               }}
               className="inline-flex min-h-11 items-center gap-1 rounded-xl bg-amber-700 px-4 font-bold text-white"
@@ -237,7 +315,9 @@ function Banner({
   onDismiss,
   link = true,
   children,
+  played,
 }: {
+  played?: PlayResult;
   text: string;
   testId: string;
   onDismiss?: () => void;
@@ -246,7 +326,7 @@ function Banner({
 }) {
   const t = useTranslations('family.banner');
   return (
-    <div role="status" data-testid={testId} className="border-b-2 border-amber-700 bg-amber-50 p-3 text-amber-950 shadow-md">
+    <div role="status" data-testid={testId} data-played={played} className="border-b-2 border-amber-700 bg-amber-50 p-3 text-amber-950 shadow-md">
       <div className="mx-auto flex max-w-md flex-wrap items-center gap-2">
         <p className="min-w-0 flex-1 font-semibold">{text}</p>
         <ReadAloud text={text} />

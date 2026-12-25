@@ -17,7 +17,18 @@ export interface RelayResponse {
   body: unknown;
 }
 
-export type Waker = (subs: PushSub[], urgent: boolean) => Promise<void>;
+export interface WakeInfo {
+  urgent: boolean;
+  /** Random relay item id (lets a notification tap open that item). */
+  id?: string;
+  /** Item kind, e.g. "voice" or "alert" (never its content). */
+  kind?: string;
+}
+
+export type Waker = (subs: PushSub[], info: WakeInfo) => Promise<void>;
+
+/** Item kinds that are urgent: a high-priority push that stays on screen. */
+export const URGENT_TYPES = ['alert'];
 
 const MAX_BODY = Math.ceil((RELAY_SIZE_LIMITS.audio * 4) / 3) + 4096;
 
@@ -67,7 +78,7 @@ async function run(relay: FamilyRelay, req: RelayRequest, wake: Waker): Promise<
   if (action === 'send') {
     await relay.rateLimit(`send:${a.deviceId}`, RELAY_RATE_LIMITS.send);
     const r = await relay.send(a, b.type, b.item, b.to);
-    await wake(r.push, b.type === 'alert');
+    await wake(r.push, { urgent: URGENT_TYPES.includes(String(b.type)), ...(r.id ? { id: r.id } : {}), kind: String(b.type).slice(0, 20) });
     return { id: r.id, delivered: r.delivered };
   }
   await relay.rateLimit(`manage:${a.deviceId}`, RELAY_RATE_LIMITS.manage);

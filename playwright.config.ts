@@ -34,7 +34,8 @@ export default defineConfig({
         ...devices['Pixel 5'],
         baseURL: `http://localhost:${FAMILY_PORT}`,
         // A fake microphone (a test tone) for recording voice reminders; no real device is used.
-        launchOptions: { args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] },
+        // Autoplay allowed as on an installed Android app (home screen); the app's own one-time sound switch still applies.
+        launchOptions: { args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'] },
       },
       testMatch: /\.family\.spec\.ts$/,
     },

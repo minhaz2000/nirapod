@@ -27,7 +27,7 @@ import { checkPlate, checkReaction, type PlatePayload, type ReactionEmoji, type 
 import { checkMeds, checkProposal, medsFingerprint, type MedOption, type PendingProposal, type Proposal, type ProposalBody, type ProposalResult, type SentProposal } from './remote';
 import { checkSummary, localDay, type MonthlySummary } from './summary';
 import type { Transport } from './transport';
-import { checkVoicePayload, type VoiceKind, type VoicePayload } from './voice';
+import { checkVoicePayload, type VoiceKind, type VoiceMode, type VoicePayload } from './voice';
 
 export type AlertEvent = 'low_sugar' | 'emergency_999';
 
@@ -56,6 +56,10 @@ export interface SentVoice {
   kind: VoiceKind;
   seconds: number;
   sentAt: number;
+  mode?: VoiceMode;
+  playAt?: number;
+  /** When the parent's phone played it (one-off messages). */
+  playedAt?: number;
 }
 
 /** Member's phone: a plate the parent shared, and this member's reaction once sent. */
@@ -326,8 +330,14 @@ export async function sendVoice(t: Transport, s: FamilyState, v: VoicePayload, n
   const ok = checkVoicePayload(v);
   if (!ok) throw new Error('bad voice reminder');
   await sendSealed(t, s, 'voice', ok, await parentDeviceId(t, s));
-  const sent: SentVoice = { rid: ok.rid, time: ok.time, kind: ok.kind, seconds: ok.seconds, sentAt: now };
+  const sent: SentVoice = { rid: ok.rid, time: ok.time, kind: ok.kind, seconds: ok.seconds, sentAt: now, ...(ok.mode ? { mode: ok.mode } : {}), ...(ok.playAt ? { playAt: ok.playAt } : {}) };
   return { ...s, sentVoices: [sent, ...(s.sentVoices ?? []).filter((x) => x.rid !== ok.rid)] };
+}
+
+/** Parent: tells the sender that a voice message was played on this phone ("played" on their screen). */
+export async function sendVoicePlayed(t: Transport, s: FamilyState, to: string, rid: string, at = Date.now()) {
+  if (s.role !== 'parent' || !s.members?.[to]) return;
+  await sendSealed(t, s, 'voice-played', { rid, at }, to);
 }
 
 /** Member: asks the parent's phone to delete one of this member's voice reminders. */
@@ -425,6 +435,8 @@ export interface ReceivedVoice extends VoicePayload {
   from: string;
   fromName: string;
   receivedAt: number;
+  /** The relay item id it came in (for opening it from a notification). */
+  itemId?: string;
 }
 
 export interface PollResult {
@@ -455,7 +467,7 @@ interface Fresh {
 }
 
 /** Items a member accepts only from the parent's device. */
-const FROM_PARENT_ONLY = ['meds', 'proposal-result', 'plate'];
+const FROM_PARENT_ONLY = ['meds', 'proposal-result', 'plate', 'voice-played'];
 
 async function applyItem(s: FamilyState, it: InboxItem, fresh: Fresh, parentId: string | null): Promise<FamilyState> {
   try {
@@ -469,6 +481,12 @@ async function applyItem(s: FamilyState, it: InboxItem, fresh: Fresh, parentId: 
       const p = await openWithAny<{ pid: unknown; result: unknown }>(s.keys, s.familyId, 'proposal-result', it.item);
       if (typeof p.pid !== 'string' || !['accepted', 'declined', 'stale'].includes(p.result as string)) return s;
       return { ...s, sentProposals: (s.sentProposals ?? []).map((x) => (x.p.pid === p.pid ? { ...x, result: p.result as ProposalResult } : x)) };
+    }
+    if (it.type === 'voice-played') {
+      const p = await openWithAny<{ rid: unknown; at: unknown }>(s.keys, s.familyId, 'voice-played', it.item);
+      if (typeof p.rid !== 'string') return s;
+      const at = Number(p.at) || it.at;
+      return { ...s, sentVoices: (s.sentVoices ?? []).map((v) => (v.rid === p.rid ? { ...v, playedAt: at } : v)) };
     }
     if (it.type === 'plate') {
       const p = checkPlate(await openWithAny(s.keys, s.familyId, 'plate', it.item));
@@ -498,7 +516,7 @@ async function applyItem(s: FamilyState, it: InboxItem, fresh: Fresh, parentId: 
       // Only the parent keeps voice reminders, and only from an approved family member.
       if (s.role !== 'parent' || !sender) return s;
       const p = checkVoicePayload(await openWithAny(s.keys, s.familyId, 'voice', it.item));
-      if (p) fresh.voices.push({ ...p, from: it.from, fromName: sender.name, receivedAt: it.at });
+      if (p) fresh.voices.push({ ...p, from: it.from, fromName: sender.name, receivedAt: it.at, itemId: it.id });
       return s;
     }
     if (it.type === 'voice-del') {

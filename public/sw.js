@@ -9,8 +9,9 @@
  *   wording comes from the app in the user's language (message 'family-texts'), kept in a small cache entry.
  */
 // v5: pack-scan fix — drops every cached OCR / ORT file and app chunk from earlier versions, so no phone keeps a stale copy.
+// v7: family notification tap opens the item (voice plays); push carries item id + kind.
 // v6: real strips — blister side, embossed expiry code, Bangla brand matching.
-const VERSION = 'v6';
+const VERSION = 'v7';
 const SHELL_CACHE = `nirapod-shell-${VERSION}`;
 const TEXT_CACHE = 'nirapod-family-texts';
 const ASSET_CACHE = `nirapod-assets-${VERSION}`;
@@ -126,9 +127,25 @@ self.addEventListener('fetch', (event) => {
 self.addEventListener('message', (event) => {
   const d = event.data;
   if (!d || d.type !== 'family-texts') return;
-  const texts = { title: String(d.title || ''), body: String(d.body || ''), urgentTitle: String(d.urgentTitle || ''), urgentBody: String(d.urgentBody || '') };
+  const str = (v) => String(v || '').slice(0, 200);
+  const texts = {
+    title: str(d.title),
+    body: str(d.body),
+    urgentTitle: str(d.urgentTitle),
+    urgentBody: str(d.urgentBody),
+    voiceBody: str(d.voiceBody),
+    messageBody: str(d.messageBody),
+    open: str(d.open),
+    locale: d.locale === 'en' ? 'en' : 'bn',
+  };
   event.waitUntil(caches.open(TEXT_CACHE).then((c) => c.put('/__family-texts', new Response(JSON.stringify(texts)))));
 });
+
+/** Where a tap on a family notification goes: the Family page, opening that item (and playing it if it is a voice). */
+function familyUrl(locale, id) {
+  const base = `/${locale === 'en' ? 'en' : 'bn'}/family`;
+  return id && /^[A-Za-z0-9_-]{1,64}$/.test(id) ? `${base}?item=${encodeURIComponent(id)}` : base;
+}
 
 self.addEventListener('push', (event) => {
   let data = {};
@@ -140,30 +157,55 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     (async () => {
       const hit = await (await caches.open(TEXT_CACHE)).match('/__family-texts');
-      const texts = hit ? await hit.json() : { title: 'Nirapod', body: '', urgentTitle: 'Nirapod', urgentBody: '' };
+      const texts = hit ? await hit.json() : { title: 'Nirapod', body: '', urgentTitle: 'Nirapod', urgentBody: '', locale: 'bn' };
       const urgent = data.urgent === true;
+      const id = typeof data.id === 'string' ? data.id : '';
+      const kind = typeof data.k === 'string' ? data.k : '';
       for (const c of await self.clients.matchAll({ type: 'window' })) c.postMessage({ type: 'family-new' });
+      const body = urgent ? texts.urgentBody : kind === 'voice' && texts.voiceBody ? texts.voiceBody : kind === 'message' && texts.messageBody ? texts.messageBody : texts.body;
       await self.registration.showNotification(urgent ? texts.urgentTitle : texts.title, {
-        body: urgent ? texts.urgentBody : texts.body,
-        tag: urgent ? 'family-urgent' : 'family',
+        body,
+        tag: urgent ? 'family-urgent' : id ? `family-${id}` : 'family',
         renotify: urgent,
         requireInteraction: urgent,
         icon: '/icons/icon-192.png',
+        data: { url: familyUrl(texts.locale, id), id, kind },
+        actions: [{ action: 'open', title: texts.open || (texts.locale === 'en' ? 'Open' : 'খুলুন') }],
       });
     })(),
   );
 });
 
+/**
+ * Tap on a notification or on its "Open" button: close it, then bring the app to the item. An open app window is
+ * focused, moved to the Family page and told which item to open; otherwise a new window opens the deep link.
+ */
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
+  const data = event.notification.data || {};
+  const url = typeof data.url === 'string' && data.url.startsWith('/') ? data.url : '/bn/family';
   event.waitUntil(
     (async () => {
       const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-      if (wins.length) {
-        wins[0].postMessage({ type: 'family-new' });
-        return wins[0].focus();
+      const win = wins.find((w) => new URL(w.url).pathname.includes('/family')) || wins[0];
+      if (win) {
+        let target = win;
+        try {
+          target = (await win.focus()) || win;
+        } catch {
+          /* focus can be refused; the message still opens the item */
+        }
+        if (!new URL(target.url).pathname.includes('/family') && 'navigate' in target) {
+          try {
+            return await target.navigate(url);
+          } catch {
+            /* not controlled by this worker: fall through to the message */
+          }
+        }
+        target.postMessage({ type: 'family-open', id: data.id || '', kind: data.kind || '' });
+        return;
       }
-      return self.clients.openWindow('/');
+      return self.clients.openWindow(url);
     })(),
   );
 });
