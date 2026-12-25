@@ -139,6 +139,7 @@ test('two phones: proposal accepted on the parent phone, simple mode, plate with
   const comet = parent.page.getByTestId('medicine').filter({ hasText: 'Comet' });
   await expect(comet).toContainText('08:00, 21:00');
   await parent.page.goto('/en/family');
+  await parent.page.getByTestId('simple-pending').click(); // "1 thing needs your OK"
   const proposal = parent.page.getByTestId('remote-proposal');
   await expect(proposal).toContainText('Rafi: move the 08:00 reminder for Comet 500mg to 09:30');
   await expect(proposal).toContainText('Dose as written: 1+0+1 · 3 months — not changed.');
@@ -155,6 +156,7 @@ test('two phones: proposal accepted on the parent phone, simple mode, plate with
   await child.page.getByTestId('remote-simple-on').click();
   await expect(child.page.getByTestId('remote-status')).toBeVisible();
   await parent.page.goto('/en/family');
+  await parent.page.getByTestId('simple-pending').click(POLL);
   await expect(parent.page.getByTestId('remote-proposal')).toHaveAttribute('data-kind', 'simple', POLL);
   expect(await parent.page.evaluate(() => document.documentElement.classList.contains('simple-mode'))).toBe(false);
   await parent.page.getByTestId('remote-accept').click();

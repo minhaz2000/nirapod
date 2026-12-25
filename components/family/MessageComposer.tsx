@@ -76,12 +76,22 @@ export default function MessageComposer({ parentLabel, sent = [], onSend }: Prop
             className="mt-1 w-full rounded-xl border-2 border-slate-400 px-3 py-2 text-lg"
           />
         </label>
-        <button type="submit" disabled={busy !== null || !text.trim()} data-testid="message-send" className="min-h-12 w-full rounded-xl bg-teal-800 px-4 font-bold text-white disabled:opacity-60">
+        <button
+          type="submit"
+          disabled={busy !== null || !text.trim()}
+          data-testid="message-send"
+          className="min-h-12 w-full rounded-xl bg-teal-800 px-4 font-bold text-white disabled:opacity-60"
+        >
           {busy === 'typed' ? t('sending') : t('send')}
         </button>
       </form>
       {result && (
-        <p role="status" data-testid="message-result" data-result={result} className={result === 'sent' ? 'font-semibold text-green-800' : 'font-semibold text-red-800'}>
+        <p
+          role="status"
+          data-testid="message-result"
+          data-result={result}
+          className={result === 'sent' ? 'font-semibold text-green-800' : 'font-semibold text-red-800'}
+        >
           {t(result, { parent: parentLabel })}
         </p>
       )}

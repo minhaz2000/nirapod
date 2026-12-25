@@ -30,14 +30,17 @@ async function noSideScroll(page: Page) {
 /** Records about 2 seconds from the fake microphone and returns the recording's format. */
 async function recordVoice(root: Page | Locator, time: string) {
   const rec = root.getByTestId('voice-recorder');
-  await rec.getByTestId('voice-time').fill(time);
-  await rec.getByTestId('voice-kind').selectOption('medicine');
   await rec.getByTestId('voice-record').click();
   await expect(rec.getByTestId('voice-recording')).toBeVisible();
   await new Promise((r) => setTimeout(r, 2000));
   await rec.getByTestId('voice-stop').click();
   const preview = rec.getByTestId('voice-preview');
   await expect(preview).toBeVisible();
+  // A daily voice reminder: Choose a time → Every day → about Medicine.
+  await rec.getByTestId('voice-schedule').click();
+  await rec.getByTestId('voice-time').fill(time);
+  await rec.getByTestId('voice-schedule-panel').getByText('Every day').click();
+  await rec.getByTestId('voice-kind').selectOption('medicine');
   return (await preview.getAttribute('data-mime'))!;
 }
 
@@ -118,6 +121,7 @@ test('voice reminder, refill alert and monthly summary between two phones; only 
   await recordVoice(child.page, due);
   await child.page.getByTestId('voice-send').click();
   await expect(child.page.getByTestId('voice-sent')).toBeVisible();
+  await parent.page.getByTestId('parent-more-toggle').click();
   await expect(parent.page.getByTestId('voice-item')).toHaveAttribute('data-time', due, POLL);
   await parent.page.evaluate(() => localStorage.removeItem('nirapod.voice.lastCheck')); // as if the app just opened
   await parent.page.goto('/en');
@@ -143,6 +147,7 @@ test('voice reminder, refill alert and monthly summary between two phones; only 
 
   // 3. Monthly summary, made on the parent's phone, shared encrypted.
   await parent.page.goto('/en/family');
+  await parent.page.getByTestId('parent-more-toggle').click();
   await expect(parent.page.getByTestId('monthly-summary')).toBeVisible();
   await parent.page.getByTestId('summary-share').click();
   await expect(parent.page.getByTestId('summary-shared')).toHaveText('Shared with your family.');

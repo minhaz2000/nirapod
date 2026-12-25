@@ -1296,8 +1296,8 @@
       "resetDone": "The demo started again: tap \"Set up family\" on the parent phone."
     },
     "voice": {
-      "title": "Voice reminders",
-      "memberIntro": "Record a short reminder in your own voice (up to {max} seconds). It plays on {parent}'s phone at the time you choose, every day. It is encrypted on this phone before it is sent.",
+      "title": "Voice message",
+      "memberIntro": "Record a short message in your own voice (up to {max} seconds), then send it now or choose a time. It is encrypted on this phone before it is sent.",
       "time": "Time",
       "kind": "About",
       "kinds": {
@@ -1312,12 +1312,12 @@
       "recording": "Recording… {time} of {max}",
       "again": "Record again",
       "preview": "Your recording ({time})",
-      "send": "Send to {parent}",
+      "send": "Send to {parent} for this time",
       "sending": "Sending…",
       "sent": "Sent. It will play on {parent}'s phone at {time}.",
       "noMic": "Voice recording is not available on this phone, or the microphone was not allowed.",
       "failed": "Could not send. Check the internet and try again.",
-      "sentTitle": "Voice reminders you sent",
+      "sentTitle": "Voice messages you sent",
       "remove": "Remove",
       "line": "{time} · {kind} · {length}",
       "parentTitle": "Voice reminders from your family",
@@ -1333,7 +1333,21 @@
       "tapToPlay": "Tap Play to hear it.",
       "messageFrom": "Voice message from {name}",
       "playing": "Playing…",
-      "scheduledArrived": "{name} sent a voice message. It will play at {time} if Nirapod is open then."
+      "scheduledArrived": "{name} sent a voice message. It will play at {time} if Nirapod is open then.",
+      "sendNow": "Send now",
+      "schedule": "Choose a time",
+      "repeat": "How often",
+      "repeats": {
+        "once": "Once",
+        "daily": "Every day"
+      },
+      "scheduleHonest": "It is delivered to {parent}’s phone now and plays at that time if Nirapod is open on it then. If Nirapod is closed then, it does not play by itself.",
+      "sentNow": "Sent. It plays on {parent}’s phone now if Nirapod is open there (sound on); otherwise a notification appears.",
+      "sentOnce": "Sent. It will play on {parent}’s phone at {time} if Nirapod is open then.",
+      "lineNow": "Sent now · {length}",
+      "lineOnce": "For {time} · {length}",
+      "statusSent": "sent",
+      "statusPlayed": "played {time}"
     },
     "refill": {
       "parentTitle": "Medicine refill",
@@ -1563,6 +1577,23 @@
       "latest": "Latest message",
       "none": "No message yet.",
       "seen": "OK"
+    },
+    "simple": {
+      "emergency": "Emergency help",
+      "emergencyFree": "Always free",
+      "soundOn": "Turn on sound",
+      "soundHint": "Tap once. After that, voice messages from your family play by themselves while Nirapod is open.",
+      "soundIsOn": "🔊 Sound is on: voice messages play by themselves while Nirapod is open.",
+      "latest": "Latest from your family",
+      "none": "No message yet.",
+      "from": "From {name} · {time}",
+      "voiceFrom": "Voice message from {name} · {time}",
+      "scheduled": "It will play at {time} if Nirapod is open then.",
+      "play": "Play",
+      "playFailed": "This phone did not play it. Turn the volume up and tap Play again.",
+      "pending": "{n, plural, one {# thing needs your OK} other {# things need your OK}} — open",
+      "more": "More (settings, invite, for the family member who helps)",
+      "less": "Back to the simple screen"
     }
   },
   "assistant": {

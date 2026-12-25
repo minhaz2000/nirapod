@@ -89,6 +89,7 @@ test('pair by QR link, approve, check-in, 999 and low-sugar alerts with location
   await noSideScroll(child.page);
 
   // The parent picks the check-in time; the child's phone receives it.
+  await parent.page.getByTestId('parent-more-toggle').click(); // settings are behind "More" on the simple parent screen
   await parent.page.getByTestId('deadline-input').fill('09:30');
   await parent.page.getByTestId('deadline-save').click();
   await expect(parent.page.getByText('Saved and sent to your family.')).toBeVisible();
@@ -105,6 +106,7 @@ test('pair by QR link, approve, check-in, 999 and low-sugar alerts with location
 
   // Call 999 (with location sharing on) → full-screen alert on the child's phone.
   await parent.page.goto('/en/family');
+  await parent.page.getByTestId('parent-more-toggle').click();
   await parent.page.getByTestId('share-location').check();
   await parent.page.goto('/en/emergency');
   await parent.page.getByTestId('call-999').evaluate((a: HTMLAnchorElement) => a.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })));
@@ -138,6 +140,7 @@ test('pair by QR link, approve, check-in, 999 and low-sugar alerts with location
 
   // Remove the child's phone: the family key changes; the removed phone is told it is no longer in the family.
   await parent.page.goto('/en/family');
+  await parent.page.getByTestId('parent-more-toggle').click();
   await parent.page.getByTestId('device-remove').click();
   await expect(parent.page.getByTestId('device-removed')).toBeVisible();
   await expect(child.page.getByTestId('family-removed')).toBeVisible(POLL);

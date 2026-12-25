@@ -70,6 +70,7 @@ test('demo mode OFF: the child is told to wait for approval, then that it is Pre
   await tapCard(child, 'emergency');
   await expect(child.locator('#family-feature-emergency')).toBeInViewport();
   // Parent: locked features say so too; nothing silent.
+  await parent.getByTestId('parent-more-toggle').click();
   for (const id of LIVE) await expect(await tapCard(parent, id)).toHaveAttribute('data-reason', id === 'emergency' ? 'here' : 'locked');
   // The "Coming soon" price button explains instead of doing nothing.
   await parent.getByTestId('family-coming-soon').click();
@@ -93,6 +94,7 @@ test('demo mode ON: every feature opens on both phones; parent-only places link 
   await expect(child.getByTestId('voice-recorder')).toBeVisible();
   await expect(child.getByTestId('remote-propose')).toBeVisible();
   await parent.reload();
+  await parent.getByTestId('parent-more-toggle').click(); // the simple parent screen keeps the rest behind "More"
   for (const id of LIVE) await expect(await tapCard(parent, id)).toHaveAttribute('data-reason', 'here');
   await tapCard(parent, 'checkin');
   await expect(parent.getByTestId('focus-go')).toHaveAttribute('href', '/en');

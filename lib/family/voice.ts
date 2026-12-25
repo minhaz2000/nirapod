@@ -121,3 +121,11 @@ export function dueVoiceReminders<T extends VoiceSchedule & { mode?: VoiceMode }
 
 /** Recording length shown as "0:07". */
 export const formatSeconds = (s: number) => `0:${String(Math.min(59, Math.round(s))).padStart(2, '0')}`;
+
+/** "Once at HH:MM": the next time that clock time comes (today if still ahead, else tomorrow), local time. */
+export function nextPlayAt(hhmm: string, now: Date): number {
+  const [h, m] = parseHHMM(hhmm) ?? [20, 0];
+  const at = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, m);
+  if (at.getTime() <= now.getTime()) at.setDate(at.getDate() + 1);
+  return at.getTime();
+}

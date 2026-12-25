@@ -8,6 +8,11 @@ import { FAMILY_FEATURES, type FamilyFeatureId, type FamilyStatus } from '@/lib/
 import FamilyHub, { FAMILY_FEATURE_EVENT } from './FamilyHub';
 import FamilyPreview from './FamilyPreviews';
 import TelegramAlertCard from './TelegramAlertCard';
+import SimpleParent from './SimpleParent';
+import { useFamily } from './useFamily';
+import { joinRequests } from '@/lib/family/client';
+import { http } from '@/lib/family/local';
+import { FAMILY_POLL_MS } from '@/config/family';
 
 const BADGE = {
   live: 'bg-green-100 text-green-950 border-green-700',
@@ -20,6 +25,35 @@ export default function FamilyPlan() {
   const t = useTranslations('family');
   const [open, setOpen] = useState<FamilyFeatureId | null>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const { ready, state, connected } = useFamily();
+  // The parent's phone with a family: one simple screen; the rest only after "More".
+  const simple = ready && connected && !!state && !state.removed && state.role === 'parent' && Object.keys(state.members ?? {}).length > 0;
+  const [more, setMore] = useState(false);
+  const [requests, setRequests] = useState(0);
+
+  useEffect(() => {
+    const onFeature = () => setMore(true);
+    window.addEventListener(FAMILY_FEATURE_EVENT, onFeature);
+    return () => window.removeEventListener(FAMILY_FEATURE_EVENT, onFeature);
+  }, []);
+
+  useEffect(() => {
+    if (!simple || !state) return;
+    let alive = true;
+    const check = () =>
+      joinRequests(http, state).then(
+        (r) => alive && setRequests(r.length),
+        () => undefined,
+      );
+    void check();
+    const id = setInterval(check, FAMILY_POLL_MS);
+    return () => {
+      alive = false;
+      clearInterval(id);
+    };
+  }, [simple, state]);
+  const pending = requests + (state?.proposals?.length ?? 0);
+  const hideRest = simple && !more;
   const openerRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
@@ -36,65 +70,81 @@ export default function FamilyPlan() {
   }, [open]);
 
   return (
-    <div className="space-y-5" data-testid="family-plan">
-      <section className="space-y-2 rounded-2xl bg-teal-900 p-4 text-white shadow-sm">
-        <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-3 py-1 text-sm font-semibold">
-          <Icon name="star" size={16} />
-          {t('premium')}
-        </span>
-        <p className="text-xl font-bold" data-testid="family-headline">
-          {t('headline')}
-        </p>
-        <p className="text-teal-50">{t('intro')}</p>
-      </section>
+    <div className="space-y-5" data-testid="family-plan" data-simple={String(simple)}>
+      {simple && state && (
+        <>
+          <SimpleParent state={state} pending={pending} onMore={() => setMore(true)} />
+          <button
+            type="button"
+            data-testid="parent-more-toggle"
+            aria-expanded={more}
+            onClick={() => setMore((m) => !m)}
+            className="min-h-12 w-full rounded-2xl border-2 border-slate-400 bg-white px-4 font-semibold text-slate-800"
+          >
+            {more ? t('simple.less') : t('simple.more')}
+          </button>
+        </>
+      )}
+      <div hidden={hideRest} className="space-y-5" data-testid="family-more">
+        <section className="space-y-2 rounded-2xl bg-teal-900 p-4 text-white shadow-sm">
+          <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-3 py-1 text-sm font-semibold">
+            <Icon name="star" size={16} />
+            {t('premium')}
+          </span>
+          <p className="text-xl font-bold" data-testid="family-headline">
+            {t('headline')}
+          </p>
+          <p className="text-teal-50">{t('intro')}</p>
+        </section>
 
-      <FamilyHub />
-      <TelegramAlertCard />
+        <FamilyHub />
+        <TelegramAlertCard />
 
-      <section className="space-y-3">
-        <h2 className="text-lg font-bold">{t('featuresTitle')}</h2>
-        <ul className="grid grid-cols-1 gap-3 min-[560px]:grid-cols-2">
-          {FAMILY_FEATURES.map((f) => (
-            <li key={f.id}>
-              {f.status === 'live' ? (
-                <button
-                  type="button"
-                  data-testid={`family-card-${f.id}`}
-                  data-status={f.status}
-                  // Opens the feature in the Family hub above, or says clearly why it is not available yet.
-                  onClick={() => window.dispatchEvent(new CustomEvent(FAMILY_FEATURE_EVENT, { detail: f.id }))}
-                  className="flex h-full min-h-28 w-full flex-col gap-2 rounded-2xl border-2 border-green-700 bg-white p-4 text-left shadow-sm hover:shadow-md focus-visible:outline-4 focus-visible:outline-teal-800"
-                >
-                  <CardBody id={f.id} icon={f.icon} status={f.status} cta={t('openLive')} />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  data-testid={`family-card-${f.id}`}
-                  data-status={f.status}
-                  onClick={(e) => {
-                    openerRef.current = e.currentTarget;
-                    setOpen(f.id);
-                  }}
-                  className="flex h-full min-h-28 w-full flex-col gap-2 rounded-2xl bg-white p-4 text-left shadow-sm hover:shadow-md focus-visible:outline-4 focus-visible:outline-teal-800"
-                >
-                  <CardBody id={f.id} icon={f.icon} status={f.status} cta={t('open')} />
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      </section>
+        <section className="space-y-3">
+          <h2 className="text-lg font-bold">{t('featuresTitle')}</h2>
+          <ul className="grid grid-cols-1 gap-3 min-[560px]:grid-cols-2">
+            {FAMILY_FEATURES.map((f) => (
+              <li key={f.id}>
+                {f.status === 'live' ? (
+                  <button
+                    type="button"
+                    data-testid={`family-card-${f.id}`}
+                    data-status={f.status}
+                    // Opens the feature in the Family hub above, or says clearly why it is not available yet.
+                    onClick={() => window.dispatchEvent(new CustomEvent(FAMILY_FEATURE_EVENT, { detail: f.id }))}
+                    className="flex h-full min-h-28 w-full flex-col gap-2 rounded-2xl border-2 border-green-700 bg-white p-4 text-left shadow-sm hover:shadow-md focus-visible:outline-4 focus-visible:outline-teal-800"
+                  >
+                    <CardBody id={f.id} icon={f.icon} status={f.status} cta={t('openLive')} />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    data-testid={`family-card-${f.id}`}
+                    data-status={f.status}
+                    onClick={(e) => {
+                      openerRef.current = e.currentTarget;
+                      setOpen(f.id);
+                    }}
+                    className="flex h-full min-h-28 w-full flex-col gap-2 rounded-2xl bg-white p-4 text-left shadow-sm hover:shadow-md focus-visible:outline-4 focus-visible:outline-teal-800"
+                  >
+                    <CardBody id={f.id} icon={f.icon} status={f.status} cta={t('open')} />
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
 
-      <section className="space-y-1 rounded-2xl border-l-4 border-teal-700 bg-teal-50 p-4 text-teal-950" data-testid="family-privacy">
-        <h2 className="flex items-center gap-2 font-bold">
-          <Icon name="lock" size={18} />
-          {t('privacy.title')}
-        </h2>
-        <p>{t('privacy.body')}</p>
-      </section>
+        <section className="space-y-1 rounded-2xl border-l-4 border-teal-700 bg-teal-50 p-4 text-teal-950" data-testid="family-privacy">
+          <h2 className="flex items-center gap-2 font-bold">
+            <Icon name="lock" size={18} />
+            {t('privacy.title')}
+          </h2>
+          <p>{t('privacy.body')}</p>
+        </section>
 
-      <PriceCard />
+        <PriceCard />
+      </div>
 
       {open && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 min-[560px]:items-center" onClick={() => setOpen(null)}>

@@ -349,7 +349,7 @@ function Banner({
           </Link>
         )}
         {onDismiss && (
-          <button type="button" onClick={onDismiss} className="min-h-11 rounded-xl border-2 border-amber-700 px-3 font-semibold">
+          <button type="button" onClick={onDismiss} data-testid="banner-dismiss" className="min-h-11 rounded-xl border-2 border-amber-700 px-3 font-semibold">
             {t('dismiss')}
           </button>
         )}
