@@ -1,19 +1,21 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import Notice from '@/components/Notice';
 import { Link, useRouter } from '@/i18n/navigation';
-import { inviteFromWords, joinFamily } from '@/lib/family/client';
-import { parseJoinFragment, parsePairCode, type Invite } from '@/lib/family/crypto';
+import { answerPairCode, joinFamily } from '@/lib/family/client';
+import { parseJoinFragment, parsePairDigits, type Invite } from '@/lib/family/crypto';
+import { formatVnum } from './InviteCard';
 import { http } from '@/lib/family/local';
 import { useFamily } from './useFamily';
 
 const input = 'mt-1 min-h-12 w-full rounded-xl border-2 border-slate-400 px-3 text-lg';
-type Failure = 'full' | 'notFound' | 'offline' | 'words' | 'wordsNotFound' | 'name' | null;
+type Failure = 'full' | 'notFound' | 'offline' | 'code' | 'codeNotFound' | 'codeLocked' | 'codeUsed' | 'codeTimeout' | 'name' | null;
 
 /**
- * Child's phone joins a family from the invite link (key in the URL fragment) or the 6-word code.
+ * Child's phone joins a family from the invite link (key in the URL fragment) or the 6-digit code (the code only
+ * finds the parent's phone; the key is agreed by ECDH and checked with a 4-digit number on both phones).
  * The name is sealed with the family key before it is sent; the parent's phone number stays on this phone.
  */
 export default function JoinFamily() {
@@ -23,7 +25,10 @@ export default function JoinFamily() {
   const { ready, state, connected, save } = useFamily();
   const [invite, setInvite] = useState<Invite | null>(null);
   const [checked, setChecked] = useState(false);
-  const [words, setWords] = useState('');
+  const locale = useLocale();
+  const [digits, setDigits] = useState('');
+  const [left, setLeft] = useState(0);
+  const [vnum, setVnum] = useState<string | null>(null);
   const [myName, setMyName] = useState('');
   const [labelChoice, setLabelChoice] = useState<'amma' | 'abba' | 'other'>('amma');
   const [otherLabel, setOtherLabel] = useState('');
@@ -69,20 +74,32 @@ export default function JoinFamily() {
   async function submit() {
     if (!myName.trim() || !parentLabel) return setFailure('name');
     let inv = invite;
+    let v: string | undefined;
     if (!inv) {
-      const w = parsePairCode(words);
-      if (!w) return setFailure('words');
+      const code = parsePairDigits(digits);
+      if (!code) return setFailure('code');
       setBusy(true);
+      setFailure(null);
       try {
-        inv = await inviteFromWords(http, w);
+        const a = await answerPairCode(http, code);
+        v = a.vnum;
+        setVnum(a.vnum);
+        inv = await a.invite;
       } catch (e) {
+        const err = e as { status?: number; body?: { error?: string; left?: number } };
         setBusy(false);
-        return setFailure((e as { status?: number }).status === 0 ? 'offline' : 'wordsNotFound');
+        setVnum(null);
+        if (err.status === 0) return setFailure('offline');
+        if (err.status === 429) return setFailure('codeLocked');
+        if (err.status === 409) return setFailure('codeUsed');
+        if (err.status === 408) return setFailure('codeTimeout');
+        setLeft(typeof err.body?.left === 'number' ? err.body.left : 0);
+        return setFailure('codeNotFound');
       }
     }
     setBusy(true);
     try {
-      await save(await joinFamily(http, inv, { myName, parentLabel, parentPhone: phone }));
+      await save(await joinFamily(http, inv, { myName, parentLabel, parentPhone: phone, ...(v ? { vnum: v } : {}) }));
       router.push('/family');
     } catch (e) {
       const s = (e as { status?: number }).status;
@@ -95,7 +112,7 @@ export default function JoinFamily() {
     <form
       className="space-y-4"
       data-testid="join-form"
-      data-invite={invite ? 'link' : 'words'}
+      data-invite={invite ? 'link' : 'code'}
       onSubmit={(e) => {
         e.preventDefault();
         submit();
@@ -106,9 +123,18 @@ export default function JoinFamily() {
         <Notice>{t('fromLink')}</Notice>
       ) : (
         <label className="block">
-          <span className="font-semibold">{t('words')}</span>
+          <span className="font-semibold">{t('code')}</span>
           <span className="block text-sm text-slate-700">{t('noLink')}</span>
-          <input value={words} onChange={(e) => setWords(e.target.value)} autoCapitalize="none" autoComplete="off" data-testid="join-words" lang="en" className={input} />
+          <input
+            value={digits}
+            onChange={(e) => setDigits(e.target.value)}
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            maxLength={9}
+            placeholder="123 456"
+            data-testid="join-code"
+            className={`${input} text-center text-3xl tracking-widest`}
+          />
         </label>
       )}
       <label className="block">
@@ -132,9 +158,15 @@ export default function JoinFamily() {
         <input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" autoComplete="off" data-testid="join-phone" className={input} />
       </label>
       <p className="text-sm text-slate-700">{t('privacy')}</p>
+      {vnum && busy && (
+        <div className="rounded-xl bg-teal-50 p-3" data-testid="join-verify" data-vnum={vnum}>
+          <p className="text-lg font-bold">{t('verify', { n: formatVnum(vnum, locale) })}</p>
+          <p className="text-sm">{t('waiting')}</p>
+        </div>
+      )}
       {failure && (
         <p role="alert" className="font-semibold text-red-800" data-testid="join-error" data-kind={failure}>
-          {t(`errors.${failure}`)}
+          {failure === 'codeNotFound' ? t('errors.codeNotFound', { left }) : t(`errors.${failure}`)}
         </p>
       )}
       <button type="submit" disabled={busy} data-testid="join-submit" className="min-h-14 w-full rounded-2xl bg-teal-800 px-4 text-lg font-bold text-white disabled:opacity-60">

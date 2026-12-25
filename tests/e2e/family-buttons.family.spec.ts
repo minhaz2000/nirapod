@@ -22,14 +22,14 @@ async function phone(browser: Browser, baseURL: string, demo: boolean) {
   return page;
 }
 
-/** Parent sets up a family and shows the 6-word code; the child joins with it. */
+/** Parent sets up a family and shows the 6-digit code; the child joins with it. */
 async function pair(parent: Page, child: Page) {
   await parent.goto('/en/family');
   await parent.getByTestId('family-setup-parent').click();
-  await parent.getByTestId('invite-words-show').click();
-  const words = (await parent.getByTestId('invite-words').locator('p').first().innerText()).trim();
+  await parent.getByTestId('invite-code-show').click();
+  const digits = (await parent.getByTestId('invite-code-digits').innerText()).trim();
   await child.goto('/en/family/join');
-  await child.getByTestId('join-words').fill(words);
+  await child.getByTestId('join-code').fill(digits);
   await child.getByTestId('join-name').fill('Rafi');
   await child.getByTestId('join-submit').click();
   await expect(child).toHaveURL(/\/en\/family$/);

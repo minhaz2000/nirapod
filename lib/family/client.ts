@@ -8,13 +8,16 @@ import { parseHHMM } from './checkin';
 import {
   newDeviceKeyPair,
   newFamilyKey,
-  newPairCode,
-  openInvite,
+  newPairDigits,
+  newPairKeys,
+  openInviteFrom,
   openWithAny,
-  pairLookup,
+  pairDigitsLookup,
+  pairVerifyNumber,
   randomId,
   seal,
-  sealInvite,
+  sealInviteFor,
+  type PairKeys,
   unwrapFamilyKey,
   wrapFamilyKey,
   type DeviceKeyPair,
@@ -90,6 +93,8 @@ export interface Member {
 
 export interface FamilyState {
   id: 'family';
+  /** Member, joined with a 6-digit code: the verification number to compare while waiting for approval. */
+  pairVnum?: string;
   role: 'parent' | 'member';
   familyId: string;
   deviceId: string;
@@ -139,6 +144,8 @@ export interface FamilyState {
 interface Hello {
   name: string;
   pub: JsonWebKey;
+  /** 6-digit pairing: the verification number this phone showed. */
+  vnum?: string;
 }
 
 export interface JoinRequest {
@@ -146,6 +153,8 @@ export interface JoinRequest {
   /** null when it cannot be decrypted with our key: someone without the invite — reject it. */
   name: string | null;
   pub: JsonWebKey | null;
+  /** Joined with a 6-digit code: the verification number shown on that phone. */
+  vnum?: string;
 }
 
 export const auth = (s: Pick<FamilyState, 'familyId' | 'deviceId' | 'token'>) => `Bearer ${s.familyId}.${s.deviceId}.${s.token}`;
@@ -187,28 +196,77 @@ export async function createFamily(t: Transport, now = Date.now()): Promise<Fami
 
 export const inviteOf = (s: FamilyState): Invite => ({ f: s.familyId, k: s.keys[0]! });
 
-/** Puts the invite on the relay under a 6-word code (encrypted with a key from the words; one use, 10 minutes). */
-export async function createPairCode(t: Transport, s: FamilyState): Promise<string[]> {
-  const words = newPairCode();
-  await t.request('POST', 'pair', null, { lookup: await pairLookup(words), item: await sealInvite(words, inviteOf(s)) });
-  return words;
+/** Parent's side of a 6-digit pairing that is in progress. */
+export interface PairSession {
+  code: string;
+  lookup: string;
+  keys: PairKeys;
+  expiresAt: number;
+  /** Set once the child's phone answered and the invite was sealed for it. */
+  vnum?: string;
 }
 
-export async function inviteFromWords(t: Transport, words: string[]): Promise<Invite> {
-  const { item } = await t.request<{ item: Sealed }>('POST', 'pair-take', null, { lookup: await pairLookup(words) });
-  return openInvite(words, item);
+/** Parent: opens a 6-digit code on the relay (10 minutes, one use). A rare clash with a live code picks another. */
+export async function startPairCode(t: Transport, s: FamilyState): Promise<PairSession> {
+  const keys = await newPairKeys();
+  for (let i = 0; ; i++) {
+    const code = newPairDigits();
+    const lookup = await pairDigitsLookup(code);
+    try {
+      const { expiresAt } = await t.request<{ expiresAt: number }>('POST', 'pair6-offer', auth(s), { lookup, pub: keys.pub });
+      return { code, lookup, keys, expiresAt };
+    } catch (e) {
+      if ((e as { status?: number }).status !== 409 || i >= 4) throw e;
+    }
+  }
+}
+
+/**
+ * Parent: checks whether the child's phone answered; if so, seals the invite for that phone only and returns the
+ * verification number to show. Returns the session unchanged while nobody has answered yet.
+ */
+export async function advancePairCode(t: Transport, s: FamilyState, p: PairSession): Promise<PairSession> {
+  if (p.vnum) return p;
+  const { pubC } = await t.request<{ pubC: string | null }>('POST', 'pair6-check', auth(s), { lookup: p.lookup });
+  if (!pubC) return p;
+  await t.request('POST', 'pair6-seal', auth(s), { lookup: p.lookup, item: await sealInviteFor(p.keys, pubC, inviteOf(s)) });
+  return { ...p, vnum: await pairVerifyNumber(p.keys.pub, pubC) };
+}
+
+/** Child: types the 6 digits. Returns the verification number at once and a promise for the invite. */
+export async function answerPairCode(
+  t: Transport,
+  code: string,
+  opts: { waitMs?: number; stepMs?: number } = {},
+): Promise<{ vnum: string; invite: Promise<Invite> }> {
+  const lookup = await pairDigitsLookup(code);
+  const keys = await newPairKeys();
+  const { pubP } = await t.request<{ pubP: string }>('POST', 'pair6-answer', null, { lookup, pub: keys.pub });
+  const vnum = await pairVerifyNumber(pubP, keys.pub);
+  const invite = (async () => {
+    const end = Date.now() + (opts.waitMs ?? 120_000);
+    for (;;) {
+      const { item } = await t.request<{ item: Sealed | null }>('POST', 'pair6-fetch', null, { lookup, pub: keys.pub });
+      if (item) return openInviteFrom(keys, pubP, item);
+      if (Date.now() > end) throw Object.assign(new Error('timeout'), { status: 408 });
+      await new Promise((r) => setTimeout(r, opts.stepMs ?? 1500));
+    }
+  })();
+  return { vnum, invite };
 }
 
 export interface JoinDetails {
   myName: string;
   parentLabel: string;
   parentPhone?: string;
+  /** Joined with a 6-digit code: the verification number (sent sealed, shown on the parent's request card). */
+  vnum?: string;
 }
 
 export async function joinFamily(t: Transport, invite: Invite, d: JoinDetails, now = Date.now()): Promise<FamilyState> {
   const device = await newDeviceKeyPair();
   const myName = clip(d.myName, 40);
-  const hello = await seal(invite.k, invite.f, 'welcome', { name: myName, pub: device.publicJwk } satisfies Hello);
+  const hello = await seal(invite.k, invite.f, 'welcome', { name: myName, pub: device.publicJwk, ...(d.vnum ? { vnum: d.vnum } : {}) } satisfies Hello);
   const { deviceId, token } = await t.request<{ deviceId: string; token: string }>('POST', 'join', null, { familyId: invite.f, hello });
   return {
     id: 'family',
@@ -225,6 +283,7 @@ export async function joinFamily(t: Transport, invite: Invite, d: JoinDetails, n
     parentLabel: clip(d.parentLabel, 30),
     ...(d.parentPhone ? { parentPhone: d.parentPhone.replace(/[^\d+]/g, '').slice(0, 16) } : {}),
     alerts: [],
+    ...(d.vnum ? { pairVnum: d.vnum } : {}),
   };
 }
 
@@ -240,7 +299,7 @@ export async function joinRequests(t: Transport, s: FamilyState): Promise<JoinRe
     if (d.status !== 'pending') continue;
     try {
       const h = await openWithAny<Hello>(s.keys, s.familyId, 'welcome', d.hello!);
-      out.push({ id: d.id, name: clip(String(h.name), 40), pub: h.pub });
+      out.push({ id: d.id, name: clip(String(h.name), 40), pub: h.pub, ...(typeof h.vnum === 'string' && /^\d{4}$/.test(h.vnum) ? { vnum: h.vnum } : {}) });
     } catch {
       out.push({ id: d.id, name: null, pub: null });
     }

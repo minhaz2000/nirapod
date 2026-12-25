@@ -5,19 +5,20 @@ import { useLocale, useTranslations } from 'next-intl';
 import QRCode from 'qrcode';
 import Icon from '@/components/Icon';
 import { FAMILY_MAX_DEVICES } from '@/config/family';
-import { joinLink, type Invite } from '@/lib/family/crypto';
+import { formatPairDigits, joinLink, type Invite } from '@/lib/family/crypto';
+import type { PairSession } from '@/lib/family/client';
 
 interface Props {
   invite: Invite;
   full: boolean;
-  /** Creates a 6-word code on the relay (null in demo mode, which uses the link only). */
-  onWords?: () => Promise<string[]>;
+  /** 6-digit code: opens a code on the relay, and checks whether the child's phone answered. */
+  onCode?: { start: () => Promise<PairSession>; advance: (p: PairSession) => Promise<PairSession> };
   /** Demo mode: show the link without copy/share. */
   compact?: boolean;
 }
 
-/** Parent's phone: QR code + join link (key in the URL fragment only) + optional 6-word fallback code. */
-export default function InviteCard({ invite, full, onWords, compact }: Props) {
+/** Parent's phone: QR code + join link (key in the URL fragment only) + optional 6-digit code (ECDH, see crypto.ts). */
+export default function InviteCard({ invite, full, onCode, compact }: Props) {
   const t = useTranslations('family.hub.invite');
   const locale = useLocale();
   const [link, setLink] = useState('');
@@ -25,8 +26,26 @@ export default function InviteCard({ invite, full, onWords, compact }: Props) {
   const [copied, setCopied] = useState(false);
   /** Copy / share not possible on this browser: the link is shown to copy by hand (never a silent no-op). */
   const [manual, setManual] = useState(false);
-  const [words, setWords] = useState<string[] | null>(null);
-  const [wordsError, setWordsError] = useState(false);
+  const [code, setCode] = useState<PairSession | null>(null);
+  const [codeError, setCodeError] = useState(false);
+  const [now, setNow] = useState(0);
+
+  // While a code is open: check every 2 s whether the child's phone answered (then the invite is sealed for it).
+  useEffect(() => {
+    if (!code || !onCode) return;
+    const id = setInterval(async () => {
+      setNow(Date.now());
+      if (code.vnum || Date.now() > code.expiresAt) return;
+      try {
+        const next = await onCode.advance(code);
+        if (next !== code) setCode(next);
+      } catch {
+        /* offline for a moment: tried again */
+      }
+    }, 2000);
+    return () => clearInterval(id);
+  }, [code, onCode]);
+  const expired = !!code && !code.vnum && now > code.expiresAt;
 
   useEffect(() => {
     const l = joinLink(window.location.origin, locale, invite);
@@ -120,35 +139,50 @@ export default function InviteCard({ invite, full, onWords, compact }: Props) {
           </p>
         </div>
       )}
-      {onWords && (
+      {onCode && (
         <div className="space-y-2">
-          {words ? (
-            <div className="space-y-1 rounded-xl bg-teal-50 p-3" data-testid="invite-words">
-              <p className="text-2xl font-bold tracking-wide text-teal-950" lang="en">
-                {words.join(' ')}
+          {code && !expired ? (
+            <div className="space-y-2 rounded-xl bg-teal-50 p-3" data-testid="invite-code" data-code={code.code}>
+              <p className="text-center text-4xl font-bold tracking-widest text-teal-950" data-testid="invite-code-digits">
+                {formatPairDigits(code.code, locale)}
               </p>
-              <p className="text-sm">{t('wordsBody')}</p>
+              <p className="text-sm">{t('codeBody')}</p>
+              {code.vnum ? (
+                <p className="rounded-lg bg-white p-2 text-center font-semibold" data-testid="invite-code-verify" data-vnum={code.vnum}>
+                  {t('codeVerify', { n: formatVnum(code.vnum, locale) })}
+                </p>
+              ) : (
+                <p className="text-sm text-slate-700" data-testid="invite-code-waiting">
+                  {t('codeWaiting')}
+                </p>
+              )}
             </div>
           ) : (
             <button
               type="button"
-              data-testid="invite-words-show"
+              data-testid="invite-code-show"
               onClick={async () => {
                 try {
-                  setWords(await onWords());
-                  setWordsError(false);
+                  setCode(await onCode.start());
+                  setNow(Date.now());
+                  setCodeError(false);
                 } catch {
-                  setWordsError(true);
+                  setCodeError(true);
                 }
               }}
               className="min-h-11 w-full rounded-xl px-3 font-semibold text-teal-900 underline underline-offset-4"
             >
-              {t('words')}
+              {expired ? t('codeExpired') : t('code')}
             </button>
           )}
-          {wordsError && <p className="text-sm text-red-800">{t('wordsFailed')}</p>}
+          {codeError && <p className="text-sm text-red-800">{t('codeFailed')}</p>}
         </div>
       )}
     </section>
   );
+}
+
+/** 4-digit verification number, in Bangla digits on a Bangla screen. */
+export function formatVnum(n: string, locale: string) {
+  return locale === 'bn' ? Array.from(n, (d) => '০১২৩৪৫৬৭৮৯'[Number(d)] ?? d).join('') : n;
 }

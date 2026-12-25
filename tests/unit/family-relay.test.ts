@@ -142,17 +142,50 @@ describe('family relay', () => {
     expect(await code(relay.rateLimit('send:x', 3))).toBe('ok');
   });
 
-  it('pair codes: one-time and 10-minute TTL', async () => {
+  it('6-digit pairing: one use, 10 minutes, 5 wrong codes lock the phone, a global cap', async () => {
     const { relay, advance } = setup();
-    const item = { v: 1, iv: b64url(randomBytes(12)), ct: b64url(randomBytes(64)) };
+    const f = randomId();
+    await relay.createFamily(f);
+    const pubP = b64url(randomBytes(65));
+    const pubC = b64url(randomBytes(65));
     const lookup = 'a'.repeat(64);
-    await relay.putPair(lookup, item);
-    expect(await code(relay.putPair(lookup, item))).toBe('409 exists');
-    expect(await relay.takePair(lookup)).toEqual(item);
-    expect(await code(relay.takePair(lookup))).toBe('404 no_code');
-    await relay.putPair('b'.repeat(64), item);
+    await relay.pair6.offer(f, lookup, pubP);
+    expect(await code(relay.pair6.offer(f, lookup, pubP))).toBe('409 exists');
+    // The child answers once; a second answer is refused.
+    expect(await relay.pair6.answer('phone-1', lookup, pubC)).toEqual({ pubP, familyId: f });
+    expect(await code(relay.pair6.answer('phone-2', lookup, pubC))).toBe('409 used');
+    expect(await relay.pair6.check(f, lookup)).toEqual({ pubC });
+    expect(await code(relay.pair6.check(randomId(), lookup))).toBe('404 no_code'); // another family cannot read it
+    expect(await relay.pair6.fetch(lookup, pubC)).toEqual({ item: null }); // not sealed yet
+    const item = { v: 1, iv: b64url(randomBytes(12)), ct: b64url(randomBytes(64)) };
+    await relay.pair6.seal(f, lookup, item);
+    expect(await code(relay.pair6.fetch(lookup, b64url(randomBytes(65))))).toBe('404 no_code'); // only that phone
+    expect(await relay.pair6.fetch(lookup, pubC)).toEqual({ item });
+    expect(await code(relay.pair6.fetch(lookup, pubC))).toBe('404 no_code'); // deleted after use
+
+    // Expiry.
+    await relay.pair6.offer(f, 'b'.repeat(64), pubP);
     advance(PAIR_CODE_TTL_SECONDS * 1000 + 1);
-    expect(await code(relay.takePair('b'.repeat(64)))).toBe('404 no_code');
+    expect(await code(relay.pair6.answer('phone-3', 'b'.repeat(64), pubC))).toBe('404 no_code');
+
+    // 5 wrong codes from one phone: locked, even for a right code.
+    await relay.pair6.offer(f, 'c'.repeat(64), pubP);
+    for (let i = 0; i < 4; i++) expect(await code(relay.pair6.answer('thief', 'd'.repeat(63) + i, pubC))).toBe('404 no_code');
+    expect(await code(relay.pair6.answer('thief', 'e'.repeat(64), pubC))).toBe('429 locked');
+    expect(await code(relay.pair6.answer('thief', 'c'.repeat(64), pubC))).toBe('429 locked');
+    // Another phone is not locked; the lock ends after 10 minutes.
+    expect(await code(relay.pair6.answer('other', 'c'.repeat(64), pubC))).toBe('ok');
+    advance(PAIR_CODE_TTL_SECONDS * 1000 + 1);
+    expect(await code(relay.pair6.answer('thief', 'f'.repeat(64), pubC))).toBe('404 no_code');
+  });
+
+  it('6-digit pairing: wrong codes report how many tries are left; the cap across all phones', async () => {
+    const { relay } = setup();
+    const pubC = b64url(randomBytes(65));
+    const e = await relay.pair6.answer('p', 'a'.repeat(64), pubC).catch((x) => x as RelayError & { left: number });
+    expect(e).toMatchObject({ status: 404, left: 4 });
+    for (let i = 0; i < 300; i++) await relay.pair6.answer(`p${i}`, 'b'.repeat(64), pubC).catch(() => undefined);
+    expect(await code(relay.pair6.answer('fresh-phone', 'c'.repeat(64), pubC))).toBe('429 locked');
   });
 
   it('a family id cannot be created twice', async () => {

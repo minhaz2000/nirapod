@@ -127,7 +127,8 @@ const K = {
   family: (f: string) => `fam:${f}`,
   inbox: (f: string, d: string) => `fam:${f}:in:${d}`,
   item: (f: string, id: string) => `fam:${f}:m:${id}`,
-  pair: (lookup: string) => `fam:pair:${lookup}`,
+  pair6: (lookup: string) => `fam:p6:${lookup}`,
+  pairFail: (who: string) => `fam:p6fail:${who}`,
   rate: (key: string, minute: number) => `fam:rl:${key}:${minute}`,
 };
 
@@ -161,10 +162,13 @@ function checkPush(sub: unknown): PushSub {
 }
 
 export class FamilyRelay {
+  readonly pair6: Pair6;
   constructor(
     private store: RelayStore,
     private now: () => number = Date.now,
-  ) {}
+  ) {
+    this.pair6 = new Pair6(store, now);
+  }
 
   private live(rec: DeviceRec): boolean {
     return rec.status === 'approved' || this.now() - rec.joinedAt < PENDING_DEVICE_TTL_SECONDS * 1000;
@@ -338,19 +342,118 @@ export class FamilyRelay {
     await this.save(a.familyId, a.doc);
     await this.dropDevice(a.familyId, a.deviceId);
   }
+}
 
-  /** 6-word fallback: the invite sealed with a key derived from the words, stored once for 10 minutes. */
-  async putPair(lookupIn: unknown, itemIn: unknown) {
-    if (typeof lookupIn !== 'string' || !/^[0-9a-f]{64}$/.test(lookupIn)) throw new RelayError(400, 'bad_code');
-    const item = checkSealed(itemIn, 1024);
-    if (!(await this.store.setnx(K.pair(lookupIn), JSON.stringify(item), PAIR_CODE_TTL_SECONDS))) throw new RelayError(409, 'exists');
+/**
+ * 6-digit pairing (rendezvous only). The digits never protect the family key: the relay keeps the parent's and the
+ * child's ephemeral ECDH public keys under a hash of the code, and the invite travels sealed with the key the two
+ * phones agree (P-256), checked by both people with a short verification number. One use, 10 minutes. A phone
+ * (client) that types 5 wrong codes is locked for the rest of the window; a global cap stops spread-out guessing.
+ */
+interface Pair6Rec {
+  familyId: string;
+  pubP: string;
+  stage: 'offer' | 'answered' | 'sealed';
+  pubC?: string;
+  item?: Sealed;
+  expiresAt: number;
+}
+
+const PUB_RE = /^[A-Za-z0-9_-]{80,100}$/;
+const LOOKUP_RE = /^[0-9a-f]{64}$/;
+
+export const PAIR6_MAX_WRONG = 5;
+export const PAIR6_GLOBAL_WRONG = 300;
+
+export class Pair6 {
+  constructor(
+    private store: RelayStore,
+    private now: () => number = Date.now,
+  ) {}
+
+  private lookup(x: unknown) {
+    if (typeof x !== 'string' || !LOOKUP_RE.test(x)) throw new RelayError(400, 'bad_code');
+    return x;
   }
 
-  async takePair(lookupIn: unknown): Promise<Sealed> {
-    if (typeof lookupIn !== 'string' || !/^[0-9a-f]{64}$/.test(lookupIn)) throw new RelayError(400, 'bad_code');
-    const raw = await this.store.getdel(K.pair(lookupIn));
-    if (!raw) throw new RelayError(404, 'no_code');
-    return JSON.parse(raw) as Sealed;
+  private pub(x: unknown) {
+    if (typeof x !== 'string' || !PUB_RE.test(x)) throw new RelayError(400, 'bad_key');
+    return x;
+  }
+
+  private async get(lookup: string): Promise<Pair6Rec | null> {
+    const raw = await this.store.get(K.pair6(lookup));
+    if (!raw) return null;
+    const r = JSON.parse(raw) as Pair6Rec;
+    return r.expiresAt > this.now() ? r : null;
+  }
+
+  private async put(lookup: string, r: Pair6Rec) {
+    const left = Math.ceil((r.expiresAt - this.now()) / 1000);
+    if (left > 0) await this.store.set(K.pair6(lookup), JSON.stringify(r), left);
+  }
+
+  /** Parent (an approved parent device) opens a code slot with its public key. */
+  async offer(familyId: string, lookupIn: unknown, pubIn: unknown) {
+    const lookup = this.lookup(lookupIn);
+    const r: Pair6Rec = { familyId, pubP: this.pub(pubIn), stage: 'offer', expiresAt: this.now() + PAIR_CODE_TTL_SECONDS * 1000 };
+    if (!(await this.store.setnx(K.pair6(lookup), JSON.stringify(r), PAIR_CODE_TTL_SECONDS))) throw new RelayError(409, 'exists');
+    return { expiresAt: r.expiresAt };
+  }
+
+  private async wrong(client: string): Promise<number> {
+    const n = await this.store.incr(K.pairFail(client), PAIR_CODE_TTL_SECONDS);
+    await this.store.incr(K.pairFail('*'), PAIR_CODE_TTL_SECONDS);
+    return n;
+  }
+
+  private async locked(client: string) {
+    const mine = Number((await this.store.get(K.pairFail(client))) ?? 0);
+    const all = Number((await this.store.get(K.pairFail('*'))) ?? 0);
+    return mine >= PAIR6_MAX_WRONG || all >= PAIR6_GLOBAL_WRONG;
+  }
+
+  /** Child types the code: gets the parent's public key and leaves its own. A wrong code counts against the phone. */
+  async answer(client: string, lookupIn: unknown, pubIn: unknown) {
+    const lookup = this.lookup(lookupIn);
+    const pubC = this.pub(pubIn);
+    if (await this.locked(client)) throw new RelayError(429, 'locked');
+    const r = await this.get(lookup);
+    if (!r) {
+      const n = await this.wrong(client);
+      if (n >= PAIR6_MAX_WRONG) throw new RelayError(429, 'locked');
+      throw Object.assign(new RelayError(404, 'no_code'), { left: PAIR6_MAX_WRONG - n });
+    }
+    if (r.stage !== 'offer') throw new RelayError(409, 'used'); // single use
+    await this.put(lookup, { ...r, stage: 'answered', pubC });
+    return { pubP: r.pubP, familyId: r.familyId };
+  }
+
+  /** Parent waits for the child's public key. */
+  async check(familyId: string, lookupIn: unknown) {
+    const r = await this.get(this.lookup(lookupIn));
+    if (!r || r.familyId !== familyId) throw new RelayError(404, 'no_code');
+    return { pubC: r.pubC ?? null };
+  }
+
+  /** Parent leaves the invite sealed with the agreed key. */
+  async seal(familyId: string, lookupIn: unknown, itemIn: unknown) {
+    const lookup = this.lookup(lookupIn);
+    const r = await this.get(lookup);
+    if (!r || r.familyId !== familyId || r.stage !== 'answered') throw new RelayError(409, 'bad_stage');
+    await this.put(lookup, { ...r, stage: 'sealed', item: checkSealed(itemIn, 1024) });
+    return { ok: true };
+  }
+
+  /** Child collects the sealed invite once (the slot is then deleted). */
+  async fetch(lookupIn: unknown, pubIn: unknown) {
+    const lookup = this.lookup(lookupIn);
+    const pubC = this.pub(pubIn);
+    const r = await this.get(lookup);
+    if (!r || r.pubC !== pubC) throw new RelayError(404, 'no_code');
+    if (r.stage !== 'sealed') return { item: null };
+    await this.store.del(K.pair6(lookup));
+    return { item: r.item! };
   }
 }
 

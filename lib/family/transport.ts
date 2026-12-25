@@ -11,6 +11,8 @@ export class TransportError extends Error {
   constructor(
     public status: number,
     public code: string,
+    /** The relay's error body (e.g. { left } after a wrong 6-digit code). */
+    public body: { error?: string; left?: number } = { error: code },
   ) {
     super(code);
   }
@@ -39,8 +41,8 @@ export class HttpTransport implements Transport {
     } catch {
       throw new TransportError(0, 'offline');
     }
-    const json = (await r.json().catch(() => ({}))) as { error?: string };
-    if (!r.ok) throw new TransportError(r.status, json.error ?? 'error');
+    const json = (await r.json().catch(() => ({}))) as { error?: string; left?: number };
+    if (!r.ok) throw new TransportError(r.status, json.error ?? 'error', json);
     return json as T;
   }
 }
@@ -56,7 +58,7 @@ export class MemoryTransport implements Transport {
   }
   async request<T>(method: 'GET' | 'POST', action: string, auth: string | null, body?: unknown): Promise<T> {
     const r = await handleRelay(this.relay, { method, action, authorization: auth, body: method === 'POST' ? JSON.stringify(body ?? {}) : '' });
-    if (r.status !== 200) throw new TransportError(r.status, (r.body as { error: string }).error);
+    if (r.status !== 200) throw new TransportError(r.status, (r.body as { error: string }).error, r.body as { error: string; left?: number });
     return r.body as T;
   }
 }

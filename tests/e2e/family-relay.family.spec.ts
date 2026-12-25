@@ -39,13 +39,13 @@ async function setupParent(page: Page) {
   return (await page.getByTestId('family-invite').getAttribute('data-link'))!;
 }
 
-async function childAsks(page: Page, how: { link?: string; words?: string }) {
+async function childAsks(page: Page, how: { link?: string; code?: string }) {
   await setDemoMode(page);
   if (how.link) await page.goto(how.link);
   else await page.goto('/en/family/join');
-  await expect(page.getByTestId('join-form')).toHaveAttribute('data-invite', how.link ? 'link' : 'words');
+  await expect(page.getByTestId('join-form')).toHaveAttribute('data-invite', how.link ? 'link' : 'code');
   if (how.link) expect(new URL(page.url()).hash).toBe(''); // the key is removed from the address bar at once
-  if (how.words) await page.getByTestId('join-words').fill(how.words);
+  if (how.code) await page.getByTestId('join-code').fill(how.code);
   await page.getByTestId('join-name').fill('Rafi');
   await page.getByTestId('join-phone').fill('01711-000000');
   await page.getByTestId('join-submit').click();
@@ -153,17 +153,18 @@ test('pair by QR link, approve, check-in, 999 and low-sugar alerts with location
   await expect(parent.page.getByTestId('family-start')).toBeVisible();
 });
 
-test('6-word code join (Bangla), and "Delete all my data" removes the child phone from the relay', async ({ browser, baseURL }) => {
+test('6-digit code join (typed in Bangla digits), and "Delete all my data" removes the child phone from the relay', async ({ browser, baseURL }) => {
   test.setTimeout(120_000);
   const parent = await phone(browser, baseURL!);
   const child = await phone(browser, baseURL!);
   contexts = [parent.ctx, child.ctx];
   await setupParent(parent.page);
-  await parent.page.getByTestId('invite-words-show').click();
-  const words = (await parent.page.getByTestId('invite-words').locator('p').first().innerText()).trim();
-  expect(words.split(/\s+/)).toHaveLength(6);
+  await parent.page.getByTestId('invite-code-show').click();
+  const digits = (await parent.page.getByTestId('invite-code-digits').innerText()).trim();
+  expect(digits).toMatch(/^\d{3} \d{3}$/);
+  const bangla = Array.from(digits.replace(' ', ''), (d) => '০১২৩৪৫৬৭৮৯'[Number(d)]).join('');
 
-  await childAsks(child.page, { words: words.toUpperCase() });
+  await childAsks(child.page, { code: bangla });
   await approve(parent.page);
   await expect(child.page.getByTestId('family-connected')).toBeVisible(POLL);
 
@@ -171,10 +172,10 @@ test('6-word code join (Bangla), and "Delete all my data" removes the child phon
   const third = await phone(browser, baseURL!);
   contexts.push(third.ctx);
   await third.page.goto('/en/family/join');
-  await third.page.getByTestId('join-words').fill(words);
+  await third.page.getByTestId('join-code').fill(digits);
   await third.page.getByTestId('join-name').fill('Mina');
   await third.page.getByTestId('join-submit').click();
-  await expect(third.page.getByTestId('join-error')).toHaveAttribute('data-kind', 'wordsNotFound');
+  await expect(third.page.getByTestId('join-error')).toHaveAttribute('data-kind', 'codeNotFound');
 
   // Bangla screens on the child's phone.
   await child.page.goto('/bn/family');

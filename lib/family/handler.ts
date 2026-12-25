@@ -3,13 +3,15 @@
  * Validates input, applies rate limits and maps errors to HTTP status codes. Never logs anything.
  */
 import { RELAY_RATE_LIMITS, RELAY_SIZE_LIMITS } from '@/config/family';
-import { RelayError, type FamilyRelay, type PushSub } from './relay';
+import { Pair6, RelayError, type FamilyRelay, type PushSub } from './relay';
 
 export interface RelayRequest {
   method: 'GET' | 'POST';
   action: string;
   authorization: string | null;
   body: string;
+  /** A hash of the caller's network address (only for the wrong-code lock of 6-digit pairing; never stored longer). */
+  client?: string;
 }
 
 export interface RelayResponse {
@@ -63,13 +65,19 @@ async function run(relay: FamilyRelay, req: RelayRequest, wake: Waker): Promise<
     case 'join':
       await relay.rateLimit(`join:${String(b.familyId).slice(0, 22)}`, RELAY_RATE_LIMITS.join);
       return relay.join(b.familyId, b.hello);
-    case 'pair':
-      await relay.rateLimit('pair', 120);
-      await relay.putPair(b.lookup, b.item);
-      return { ok: true };
-    case 'pair-take':
-      await relay.rateLimit('pair-take', 120);
-      return { item: await relay.takePair(b.lookup) };
+    case 'pair6-answer':
+      await relay.rateLimit(`p6a:${req.client ?? 'local'}`, 20);
+      return relay.pair6.answer(req.client ?? 'local', b.lookup, b.pub);
+    case 'pair6-fetch':
+      await relay.rateLimit(`p6f:${req.client ?? 'local'}`, 60);
+      return relay.pair6.fetch(b.lookup, b.pub);
+  }
+  if (action === 'pair6-offer' || action === 'pair6-check' || action === 'pair6-seal') {
+    const a = await relay.auth(authz, { parent: true });
+    await relay.rateLimit(`p6:${a.deviceId}`, 60);
+    if (action === 'pair6-offer') return relay.pair6.offer(a.familyId, b.lookup, b.pub);
+    if (action === 'pair6-check') return relay.pair6.check(a.familyId, b.lookup);
+    return relay.pair6.seal(a.familyId, b.lookup, b.item);
   }
 
   const known = ['send', 'ack', 'approve', 'remove', 'push', 'leave'];
@@ -94,7 +102,7 @@ export async function handleRelay(relay: FamilyRelay, req: RelayRequest, wake: W
   try {
     return { status: 200, body: await run(relay, req, wake) };
   } catch (e) {
-    if (e instanceof RelayError) return { status: e.status, body: { error: e.code } };
+    if (e instanceof RelayError) return { status: e.status, body: { error: e.code, ...('left' in e ? { left: (e as { left: number }).left } : {}) } };
     return { status: 502, body: { error: 'relay_error' } };
   }
 }

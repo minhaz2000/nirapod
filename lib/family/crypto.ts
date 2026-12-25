@@ -2,7 +2,8 @@
  * Family Plan end-to-end encryption (WebCrypto only; works in browsers and Node 20+).
  *
  * - Family key: random 256-bit AES-GCM key created on the parent's phone. It travels only in the URL fragment of the
- *   join link (never sent to the server) or, for the 6-word fallback, encrypted with a key derived from the words.
+ *   join link (never sent to the server) or, with the 6-digit code,
+ *   sealed with a key the two phones agree by ECDH (the digits are only a meeting point on the relay).
  * - Every item: fresh 96-bit IV; associated data = familyId | type | version, so an item cannot be replayed as
  *   another type or into another family without failing authentication.
  * - Key rotation (a device is removed): the new key is wrapped for each remaining device with ECDH P-256
@@ -152,63 +153,93 @@ export async function unwrapFamilyKey(w: WrappedKey, devicePrivateJwk: JsonWebKe
   return b64url(out);
 }
 
-// ---------- 6-word fallback pairing code ----------
+// ---------- 6-digit pairing code (rendezvous only) + ECDH key agreement ----------
 
-/** 256 short, easy words (8 bits each): 6 words = 48 bits, used once within 10 minutes. */
-export const PAIR_WORDS = (
-  'apple arrow baby badge bag ball banana band bank barn basket bat bean bear bed bee bell belt bench bird boat bone ' +
-  'book boot bottle bowl box boy bread brick bridge brush bus butter cake camel camp candle cap car card carpet cart ' +
-  'cat chair chalk cheese chess chick child cloud coat coin comb corn cow crab crow cup curry desk dish dog doll door ' +
-  'dove drum duck eagle egg engine eye fan farm feather fence field fig fish flag flower flute fog fork fox frog ' +
-  'garden gate gift glass globe goat gold grape grass guitar hat hawk heart hill honey horn horse house ice ink ' +
-  'iron jacket jam jar jeep juice kettle key kite knife lake lamp leaf lemon letter lily lime lion lock mango map ' +
-  'market mat melon milk mirror moon motor mouse mug nest net note nut oak ocean oil onion orange owl paddy page ' +
-  'paint palm pan paper park parrot path peach pear pen pencil pepper piano pillow pin pipe plate plum pond pot ' +
-  'potato pumpkin queen rabbit radio rain ring river road robot rock roof rope rose salt sand saree scarf school ' +
-  'seed shell ship shirt shoe silver sink sky sloth snail snake soap sock sofa spoon star stone storm sugar sun ' +
-  'swan table tea tent tiger tile toast tomato tooth towel tower toy train tree truck tulip turtle umbrella van ' +
-  'vase violin wall watch water wave whale wheat wheel window wolf wood yak yard yarn zebra anchor axe bow canoe ' +
-  'cherry clock cookie crown dragon hammer island ladder magnet needle'
-).split(' ');
-
-export function newPairCode(): string[] {
-  return Array.from(randomBytes(6), (b) => PAIR_WORDS[b]!);
+/**
+ * The 6 digits only find the two phones on the relay; they never protect the family key. Each phone makes a fresh
+ * P-256 key pair; the relay passes the public keys; the invite travels sealed with an AES key derived (HKDF) from
+ * the ECDH shared secret. Both phones show a 4-digit verification number made from both public keys: if they
+ * match, nobody (not even the relay) sits in the middle. The parent then still approves the device.
+ */
+export function newPairDigits(): string {
+  // Rejection sampling: uniform 000000–999999.
+  for (;;) {
+    const n = new DataView(randomBytes(4).buffer).getUint32(0);
+    if (n < 4_294_000_000) return String(n % 1_000_000).padStart(6, '0');
+  }
 }
 
-/** Normalises typed words (any case, extra spaces, commas or dashes). Returns null unless all 6 are known words. */
-export function parsePairCode(text: string): string[] | null {
-  const words = text.toLowerCase().split(/[\s,.-]+/).filter(Boolean);
-  return words.length === 6 && words.every((w) => PAIR_WORDS.includes(w)) ? words : null;
+const BN_DIGITS = '০১২৩৪৫৬৭৮৯';
+
+/** Accepts "123 456", "123-456", Bangla digits (১২৩৪৫৬) or a mix. Returns the 6 digits or null. */
+export function parsePairDigits(text: string): string | null {
+  const ascii = Array.from(text, (ch) => (BN_DIGITS.includes(ch) ? String(BN_DIGITS.indexOf(ch)) : ch)).join('');
+  const d = ascii.replace(/[\s\-.,]/g, '');
+  return /^\d{6}$/.test(d) ? d : null;
 }
 
-/** Where the encrypted invite is stored on the relay: a hash of the words (the words themselves never leave the phone). */
-export const pairLookup = (words: string[]) => sha256Hex(`nirapod-pair-lookup|${words.join(' ')}`);
+/** "123456" → "123 456" (Bangla digits for locale bn). */
+export function formatPairDigits(code: string, locale = 'en'): string {
+  const s = `${code.slice(0, 3)} ${code.slice(3)}`;
+  return locale === 'bn' ? Array.from(s, (ch) => (/\d/.test(ch) ? BN_DIGITS[Number(ch)]! : ch)).join('') : s;
+}
 
-async function pairKey(words: string[]): Promise<CryptoKey> {
-  const base = await subtle().importKey('raw', enc.encode(words.join(' ')), 'PBKDF2', false, ['deriveKey']);
+/** Where the two phones meet on the relay: a hash of the digits (the digits are not sent). */
+export const pairDigitsLookup = (code: string) => sha256Hex(`nirapod-pair6|${code}`);
+
+export interface PairKeys {
+  priv: CryptoKey;
+  /** Uncompressed P-256 public key, base64url (87 characters). */
+  pub: string;
+}
+
+export async function newPairKeys(): Promise<PairKeys> {
+  const kp = (await subtle().generateKey(ECDH, false, ['deriveBits'])) as CryptoKeyPair;
+  return { priv: kp.privateKey, pub: b64url(await subtle().exportKey('raw', kp.publicKey)) };
+}
+
+/** The AES key both phones agree on. pubP = parent's, pubC = child's public key (both bound into the key). */
+async function pairAgreedKey(mine: PairKeys, otherPub: string, pubP: string, pubC: string): Promise<CryptoKey> {
+  const other = await subtle().importKey('raw', fromB64url(otherPub), ECDH, false, []);
+  const bits = await subtle().deriveBits({ name: 'ECDH', public: other }, mine.priv, 256);
+  const hk = await subtle().importKey('raw', bits, 'HKDF', false, ['deriveKey']);
   return subtle().deriveKey(
-    { name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode('nirapod-pair-v1'), iterations: 200_000 },
-    base,
+    { name: 'HKDF', hash: 'SHA-256', salt: enc.encode('nirapod-pair6-v1'), info: enc.encode(`${pubP}|${pubC}`) },
+    hk,
     { name: 'AES-GCM', length: 256 },
     false,
     ['encrypt', 'decrypt'],
   );
 }
 
+/** 4-digit number shown on both phones; it matches only if both see the same two public keys. */
+export async function pairVerifyNumber(pubP: string, pubC: string): Promise<string> {
+  const h = new Uint8Array(await subtle().digest('SHA-256', enc.encode(`nirapod-pair6-verify|${pubP}|${pubC}`)));
+  return String(new DataView(h.buffer).getUint32(0) % 10_000).padStart(4, '0');
+}
+
+const PAIR_AD = enc.encode('nirapod-pair6-invite');
+
 export interface Invite {
   f: string;
   k: string;
 }
 
-export async function sealInvite(words: string[], invite: Invite): Promise<Sealed> {
+/** Parent: seals the invite for the child whose public key arrived (only that phone can open it). */
+export async function sealInviteFor(mine: PairKeys, pubC: string, invite: Invite): Promise<Sealed> {
   const iv = randomBytes(12);
-  const ct = await subtle().encrypt({ name: 'AES-GCM', iv }, await pairKey(words), enc.encode(JSON.stringify(invite)));
+  const k = await pairAgreedKey(mine, pubC, mine.pub, pubC);
+  const ct = await subtle().encrypt({ name: 'AES-GCM', iv, additionalData: PAIR_AD }, k, enc.encode(JSON.stringify(invite)));
   return { v: FAMILY_CRYPTO_VERSION, iv: b64url(iv), ct: b64url(ct) };
 }
 
-export async function openInvite(words: string[], item: Sealed): Promise<Invite> {
-  const pt = await subtle().decrypt({ name: 'AES-GCM', iv: fromB64url(item.iv) }, await pairKey(words), fromB64url(item.ct));
-  return JSON.parse(dec.decode(pt)) as Invite;
+/** Child: opens the invite with its own key pair and the parent's public key. */
+export async function openInviteFrom(mine: PairKeys, pubP: string, item: Sealed): Promise<Invite> {
+  const k = await pairAgreedKey(mine, pubP, pubP, mine.pub);
+  const pt = await subtle().decrypt({ name: 'AES-GCM', iv: fromB64url(item.iv), additionalData: PAIR_AD }, k, fromB64url(item.ct));
+  const inv = JSON.parse(dec.decode(pt)) as Invite;
+  if (!/^[A-Za-z0-9_-]{43}$/.test(String(inv.k)) || !/^[A-Za-z0-9_-]{22}$/.test(String(inv.f))) throw new Error('bad invite');
+  return { f: inv.f, k: inv.k };
 }
 
 // ---------- join link ----------

@@ -4,8 +4,9 @@ import {
   alertPayload,
   approveDevice,
   createFamily,
-  createPairCode,
-  inviteFromWords,
+  advancePairCode,
+  answerPairCode,
+  startPairCode,
   inviteOf,
   joinFamily,
   joinRequests,
@@ -53,12 +54,34 @@ describe('family client flow (in-memory relay)', () => {
     await expect(approveDevice(t, parent, reqs[0]!)).rejects.toThrow();
   });
 
-  it('6-word fallback code gives the same invite, once', async () => {
+  it('6-digit code: the phones agree a key, both see the same number, the parent still approves', async () => {
+    const t = new MemoryTransport();
+    let parent = await createFamily(t);
+    let session = await startPairCode(t, parent);
+    expect(session.code).toMatch(/^\d{6}$/);
+    expect(await advancePairCode(t, parent, session)).toBe(session); // nobody answered yet
+    const a = await answerPairCode(t, session.code, { stepMs: 5 });
+    session = await advancePairCode(t, parent, session);
+    expect(session.vnum).toBe(a.vnum);
+    const invite = await a.invite;
+    expect(invite).toEqual(inviteOf(parent));
+    const child = await joinFamily(t, invite, { myName: 'Rafi', parentLabel: 'Amma', vnum: a.vnum });
+    expect(child.status).toBe('pending');
+    expect(child.pairVnum).toBe(a.vnum);
+    const [req] = await joinRequests(t, parent);
+    expect(req).toMatchObject({ name: 'Rafi', vnum: a.vnum });
+    parent = await approveDevice(t, parent, req!);
+    expect((await poll(t, child)).state.status).toBe('approved');
+    // Single use: the same code cannot be answered again.
+    await expect(answerPairCode(t, session.code)).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('6-digit code: a second phone cannot take a code already answered', async () => {
     const t = new MemoryTransport();
     const parent = await createFamily(t);
-    const words = await createPairCode(t, parent);
-    expect(await inviteFromWords(t, words)).toEqual(inviteOf(parent));
-    await expect(inviteFromWords(t, words)).rejects.toThrow();
+    const session = await startPairCode(t, parent);
+    await answerPairCode(t, session.code, { stepMs: 5 });
+    await expect(answerPairCode(t, session.code)).rejects.toMatchObject({ status: 409 });
   });
 
   it('check-in, deadline setting and alerts reach the child; the relay keeps only ciphertext', async () => {

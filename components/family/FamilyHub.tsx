@@ -1,7 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import { useFormatter, useTranslations } from 'next-intl';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useFormatter, useLocale, useTranslations } from 'next-intl';
 import Icon from '@/components/Icon';
 import Notice from '@/components/Notice';
 import { Link } from '@/i18n/navigation';
@@ -9,13 +9,15 @@ import { FAMILY_MAX_DEVICES, FAMILY_POLL_MS } from '@/config/family';
 import {
   approveDevice,
   createFamily,
-  createPairCode,
+  advancePairCode,
+  startPairCode,
   inviteOf,
   joinRequests,
   removeDevice,
   setCheckinDeadline,
   type FamilyState,
   type JoinRequest,
+  type PairSession,
 } from '@/lib/family/client';
 import { clearFamily, http, leaveAndForget } from '@/lib/family/local';
 import { clearVoices } from '@/lib/family/voice-local';
@@ -25,7 +27,7 @@ import Feature, { type LiveFeature } from './FamilyFeature';
 import FamilyDemo from './FamilyDemo';
 import { MemberExtras, ParentExtras } from './FamilyExtras';
 import FamilyNotifications from './FamilyNotifications';
-import InviteCard from './InviteCard';
+import InviteCard, { formatVnum } from './InviteCard';
 import { useFamily } from './useFamily';
 
 /** Fired by the feature cards below the hub (FamilyPlan) with a FamilyFeatureId as `detail`. */
@@ -216,6 +218,8 @@ export default function FamilyHub() {
 
 function ParentView({ state, save, premium }: { state: FamilyState; save: (s: FamilyState) => Promise<void>; premium: boolean }) {
   const t = useTranslations('family.hub');
+  const locale = useLocale();
+  const pairCode = useMemo(() => ({ start: () => startPairCode(http, state), advance: (p: PairSession) => advancePairCode(http, state, p) }), [state]);
   const [requests, setRequests] = useState<JoinRequest[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<'removed' | 'saved' | 'failed' | null>(null);
@@ -257,7 +261,7 @@ function ParentView({ state, save, premium }: { state: FamilyState; save: (s: Fa
     <>
       {!premium && <Notice>{t('premiumLocked')}</Notice>}
       {premium && <p className="text-slate-700">{t('checkinWhere')}</p>}
-      <InviteCard invite={inviteOf(state)} full={members.length + 1 + requests.length >= FAMILY_MAX_DEVICES} onWords={() => createPairCode(http, state)} />
+      <InviteCard invite={inviteOf(state)} full={members.length + 1 + requests.length >= FAMILY_MAX_DEVICES} onCode={pairCode} />
 
       {requests.length > 0 && (
         <section className={`${card} border-2 border-amber-600`} data-testid="family-requests">
@@ -267,6 +271,11 @@ function ParentView({ state, save, premium }: { state: FamilyState; save: (s: Fa
             {requests.map((r) => (
               <li key={r.id} className="space-y-2" data-testid="family-request" data-name={r.name ?? ''}>
                 <p className="font-semibold">{r.name ?? t('requests.unknown')}</p>
+                {r.vnum && (
+                  <p className="text-sm font-semibold" data-testid="request-vnum" data-vnum={r.vnum}>
+                    {t('requests.vnum', { n: formatVnum(r.vnum, locale) })}
+                  </p>
+                )}
                 <div className="grid grid-cols-2 gap-2">
                   {r.name !== null && (
                     <button
@@ -400,11 +409,17 @@ function MemberView({
   const t = useTranslations('family.hub');
   const ta = useTranslations('family.alert');
   const format = useFormatter();
+  const locale = useLocale();
   const parent = state.parentLabel ?? '';
   if (state.status === 'pending') {
     return (
       <div className={card} data-testid="family-pending">
         <p className="font-semibold">{t('member.pending', { parent })}</p>
+        {state.pairVnum && (
+          <p className="mt-2 rounded-lg bg-teal-50 p-2 text-lg font-bold" data-testid="family-pending-vnum" data-vnum={state.pairVnum}>
+            {t('member.verify', { n: formatVnum(state.pairVnum, locale) })}
+          </p>
+        )}
       </div>
     );
   }

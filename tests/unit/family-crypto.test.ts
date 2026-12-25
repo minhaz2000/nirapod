@@ -5,17 +5,19 @@ import {
   joinLink,
   newDeviceKeyPair,
   newFamilyKey,
-  newPairCode,
+  formatPairDigits,
+  newPairDigits,
+  newPairKeys,
   open,
-  openInvite,
+  openInviteFrom,
   openWithAny,
-  PAIR_WORDS,
-  pairLookup,
+  pairDigitsLookup,
+  pairVerifyNumber,
   parseJoinFragment,
-  parsePairCode,
+  parsePairDigits,
   randomId,
   seal,
-  sealInvite,
+  sealInviteFor,
   unwrapFamilyKey,
   wrapFamilyKey,
 } from '@/lib/family/crypto';
@@ -79,21 +81,33 @@ describe('family crypto (AES-GCM, WebCrypto)', () => {
     expect(parseJoinFragment('#k=short&f=x')).toBeNull();
   });
 
-  it('6-word code: 256 unique words, parsing is forgiving, the invite opens only with the right words', async () => {
-    expect(PAIR_WORDS).toHaveLength(256);
-    expect(new Set(PAIR_WORDS).size).toBe(256);
-    const words = newPairCode();
-    expect(words).toHaveLength(6);
-    expect(parsePairCode(`  ${words.join(', ').toUpperCase()} `)).toEqual(words);
-    expect(parsePairCode('apple banana')).toBeNull();
-    expect(parsePairCode('apple banana cat dog egg zzzz')).toBeNull();
-    const lookup = await pairLookup(words);
+  it('6-digit code: uniform digits, Bangla and English digits accepted, shown as "123 456"', async () => {
+    for (let i = 0; i < 50; i++) expect(newPairDigits()).toMatch(/^\d{6}$/);
+    expect(parsePairDigits('123 456')).toBe('123456');
+    expect(parsePairDigits(' ১২৩-৪৫৬ ')).toBe('123456');
+    expect(parsePairDigits('১২৩456')).toBe('123456');
+    expect(parsePairDigits('12345')).toBeNull();
+    expect(parsePairDigits('12a456')).toBeNull();
+    expect(formatPairDigits('123456')).toBe('123 456');
+    expect(formatPairDigits('123456', 'bn')).toBe('১২৩ ৪৫৬');
+    const lookup = await pairDigitsLookup('123456');
     expect(lookup).toMatch(/^[0-9a-f]{64}$/);
-    expect(lookup).not.toContain(words[0]);
+    expect(lookup).not.toContain('123456');
+  });
+
+  it('6-digit code: the invite is sealed with an ECDH key — the digits alone cannot open it', async () => {
+    const P = await newPairKeys();
+    const C = await newPairKeys();
     const inv = { f: F, k: newFamilyKey() };
-    const sealed = await sealInvite(words, inv);
-    expect(await openInvite(words, sealed)).toEqual(inv);
-    const wrong = [...words.slice(0, 5), words[5] === 'apple' ? 'arrow' : 'apple'];
-    await expect(openInvite(wrong, sealed)).rejects.toThrow();
+    const sealed = await sealInviteFor(P, C.pub, inv);
+    expect(await openInviteFrom(C, P.pub, sealed)).toEqual(inv);
+    // Someone who knows the code but not the child's private key (e.g. the relay or an eavesdropper) cannot open it.
+    const M = await newPairKeys();
+    await expect(openInviteFrom(M, P.pub, sealed)).rejects.toThrow();
+    // Both phones compute the same 4-digit verification number; a man in the middle gives a different one.
+    const v = await pairVerifyNumber(P.pub, C.pub);
+    expect(v).toMatch(/^\d{4}$/);
+    expect(await pairVerifyNumber(P.pub, C.pub)).toBe(v);
+    expect(await pairVerifyNumber(P.pub, M.pub)).not.toBe(v);
   });
 });
