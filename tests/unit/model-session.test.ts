@@ -20,12 +20,12 @@ describe('model metadata', () => {
   });
 
   it('the weights URL carries the version, so it can be cached as immutable', () => {
-    expect(modelUrl('food_seg', FOOD_META)).toBe('/models/food_seg.onnx?v=0.1.0');
+    expect(modelUrl('food_seg', FOOD_META)).toBe('/models/food_seg.onnx?v=0.2.0');
   });
 
   it('fetchModelMeta: null on 404, network error or invalid JSON', async () => {
     const ok = vi.fn(async () => new Response(JSON.stringify(FOOD_META), { status: 200 }));
-    expect((await fetchModelMeta('food_seg', ok as unknown as typeof fetch))?.version).toBe('0.1.0');
+    expect((await fetchModelMeta('food_seg', ok as unknown as typeof fetch))?.version).toBe('0.2.0');
     expect(ok).toHaveBeenCalledWith('/models/food_seg.json', { cache: 'no-cache' });
     expect(await fetchModelMeta('x', (async () => new Response('nope', { status: 404 })) as unknown as typeof fetch)).toBeNull();
     expect(await fetchModelMeta('x', (async () => new Response('{not json', { status: 200 })) as unknown as typeof fetch)).toBeNull();

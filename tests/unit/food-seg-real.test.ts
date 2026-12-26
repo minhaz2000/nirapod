@@ -1,5 +1,5 @@
 /**
- * Regression test with REAL food_seg.onnx output (v0.1.0) for public/samples/plate-1.jpg and plate-2.jpg.
+ * Decode regression test with REAL food_seg.onnx output of model v0.1.0 for public/samples/plate-1.jpg and plate-2.jpg.
  * The fixture holds the output0 columns of every anchor with a class score ≥ 0.2 (all others score below the app's
  * 0.25 candidate cut-off) and Ultralytics' own predictions on the same model. The app's decode + class-wise NMS must
  * reproduce Ultralytics within small tolerances. Masks are checked end to end in tests/e2e/plates.spec.ts.
@@ -22,7 +22,9 @@ interface Plate {
   ultralytics: Ref[];
 }
 const fixture = JSON.parse(readFileSync('tests/fixtures/food-seg-plates.json', 'utf8')) as { classes: string[]; plates: Record<string, Plate> };
-const META = JSON.parse(readFileSync('public/models/food_seg.json', 'utf8')) as { min_confidence: number };
+// The fixture holds raw output of model v0.1.0, so its behaviour checks use v0.1.0's own threshold (food_seg.json now
+// describes v0.2.0; real v0.2.0 inference is checked end to end in tests/e2e/plates.spec.ts).
+const META = { min_confidence: 0.614 };
 const A = 8400;
 const C = 4 + fixture.classes.length + 32;
 

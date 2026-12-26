@@ -7,7 +7,7 @@ describe('"How Nirapod\'s AI works" shows true numbers', () => {
   it('food model figures come from food_seg.json', () => {
     const meta = JSON.parse(readFileSync('public/models/food_seg.json', 'utf8'));
     expect(AI_FACTS.foodClasses).toBe(16);
-    expect(AI_FACTS.foodMaskMap50).toBe(0.867);
+    expect(AI_FACTS.foodMaskMap50).toBe(0.855);
     expect(meta.architecture).toBe('yolo11n-seg');
   });
 

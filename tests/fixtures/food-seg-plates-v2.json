@@ -1,0 +1,69 @@
+{
+ "model": "food_seg.onnx v0.2.0",
+ "generator": "scripts/food-seg-reference.py (onnxruntime CPU)",
+ "plates": {
+  "plate-1.jpg": {
+   "reference": [
+    {
+     "label": "chola",
+     "score": 0.538,
+     "area": 0.0347,
+     "box": [
+      35,
+      337,
+      141,
+      430
+     ]
+    },
+    {
+     "label": "daal",
+     "score": 0.368,
+     "area": 0.0661,
+     "box": [
+      208,
+      283,
+      341,
+      415
+     ]
+    }
+   ]
+  },
+  "plate-2.jpg": {
+   "reference": [
+    {
+     "label": "meat",
+     "score": 0.734,
+     "area": 0.0671,
+     "box": [
+      117,
+      359,
+      320,
+      531
+     ]
+    },
+    {
+     "label": "chola",
+     "score": 0.411,
+     "area": 0.0665,
+     "box": [
+      117,
+      363,
+      319,
+      530
+     ]
+    },
+    {
+     "label": "chola",
+     "score": 0.344,
+     "area": 0.0509,
+     "box": [
+      103,
+      215,
+      245,
+      373
+     ]
+    }
+   ]
+  }
+ }
+}
