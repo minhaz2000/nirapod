@@ -12,7 +12,7 @@ test("food model: size shown, download on tap with progress, then ready (real ON
   );
   await page.getByTestId("model-download").click();
   await expect(page.getByTestId("model-ready")).toContainText(
-    "Model ready (version 0.1.0, 16 types)",
+    "Model ready (version 0.2.0, 16 types)",
     { timeout: 60_000 },
   );
   expect(errors).toEqual([]);
@@ -61,7 +61,7 @@ test('skin model file missing → "model not loaded yet"', async ({
 test("cache headers: weights immutable for a year, metadata always revalidated", async ({
   request,
 }) => {
-  const onnx = await request.head("/models/food_seg.onnx?v=0.1.0");
+  const onnx = await request.head("/models/food_seg.onnx?v=0.2.0");
   expect(onnx.ok()).toBeTruthy();
   expect(onnx.headers()["cache-control"]).toBe(
     "public, max-age=31536000, immutable",

@@ -1,9 +1,9 @@
 {
   "name": "food_seg",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "task": "instance-segmentation",
   "architecture": "yolo11n-seg",
-  "framework": "ultralytics 8.4.215",
+  "framework": "ultralytics 8.4.258",
   "classes": [
     "chaa",
     "chola",
@@ -58,27 +58,57 @@
   "maskCoefficients": 32,
   "nms": false,
   "iouThreshold": 0.7,
-  "min_confidence": 0.614,
-  "min_confidence_source": "max mean mask F1 on test split (raw 0.614, clamped to 0.25–0.80)",
+  "min_confidence": 0.646,
+  "min_confidence_source": "max mean mask F1 on test split (raw 0.646, clamped to 0.25–0.80)",
   "metrics": {
     "split": "test",
-    "images": 108,
-    "mask_map50": 0.8670785928268867,
-    "mask_map50_95": 0.7635431940543439,
-    "box_map50": 0.884323161229595,
-    "box_map50_95": 0.7713247812222506
+    "images": 447,
+    "mask_map50": 0.8551198885237905,
+    "mask_map50_95": 0.7300425395127023,
+    "box_map50": 0.8591994657607334,
+    "box_map50_95": 0.7470525714672072
   },
-  "dataset": {
-    "name": "PUST Cafeteria Food Image Dataset",
-    "doi": "10.17632/fn6yhzjz83.2",
-    "url": "https://data.mendeley.com/datasets/fn6yhzjz83/2",
-    "images": {
-      "train": 1512,
-      "val": 108,
-      "test": 108
+  "dataset": [
+    {
+      "name": "PUST Cafeteria Food Image Dataset",
+      "doi": "10.17632/fn6yhzjz83.2",
+      "url": "https://data.mendeley.com/datasets/fn6yhzjz83/2"
+    },
+    {
+      "name": "FoodBD (mapped to the 16 app classes)",
+      "doi": "10.17632/xh3ghf3jbg.2",
+      "url": "https://doi.org/10.17632/xh3ghf3jbg.2"
+    }
+  ],
+  "images": {
+    "train": 3903,
+    "val": 779,
+    "test": 447
+  },
+  "compare_old_vs_new": {
+    "test_pust": {
+      "new_mask_map50_map50_95": [
+        0.9037,
+        0.771
+      ],
+      "old_mask_map50_map50_95": [
+        0.8596,
+        0.7556
+      ]
+    },
+    "test_foodbd": {
+      "new_mask_map50_map50_95": [
+        0.7187,
+        0.5974
+      ],
+      "old_mask_map50_map50_95": [
+        0.1375,
+        0.1008
+      ]
     }
   },
-  "trainedAt": "2026-11-18T11:34:19Z",
-  "trainHoursBudget": 1.25,
+  "sha256": "93fd3c6ef9a7469376563b57748ae50018c0c93a04c5b48e566fa884b0d5f35c",
+  "trainedAt": "2026-12-25T23:54:27Z",
+  "trainHoursBudget": 1.5,
   "smokeTest": false
 }
